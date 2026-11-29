@@ -2,7 +2,7 @@ import type { Unit } from './Unit'
 import { worldWidth, worldHeight, gridSize, worldToScreen, screenToWorld } from './map'
 import { overlapsWater } from './terrain'
 
-// Includes the 1px outline around the character's SVG circle.
+// Collision radius in projected SVG units.
 export const UNIT_RADIUS = 11
 
 export type MapObject = {

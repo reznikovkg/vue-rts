@@ -24,13 +24,32 @@
         ромбовидная сетка отмечает шаг в {{ gridSize }} мировых единиц.
       </desc>
 
+      <defs>
+        <pattern
+            v-for="tile in terrainTiles"
+            :id="`terrain-${tile.name}`"
+            :key="tile.name"
+            width="64"
+            height="32"
+            patternUnits="userSpaceOnUse"
+        >
+          <rect width="64" height="32" :fill="tile.ground" />
+          <GameModel
+              v-for="([x, y], index) in tilePositions"
+              :key="index"
+              :model="tile.model"
+              :x="x"
+              :y="y"
+          />
+        </pattern>
+      </defs>
       <polygon
           :points="mapOutline"
-          fill="#354c2e"
+          fill="url(#terrain-land)"
           stroke="#b9cba5"
           stroke-width="2"
       />
-      <polygon :points="waterOutline" fill="#426f88" stroke="#8db9ca" stroke-width="2" />
+      <polygon :points="waterOutline" fill="url(#terrain-water)" stroke="#8db9ca" stroke-width="2" />
       <line
           v-for="(line, index) in gridLines"
           :key="index"
@@ -57,6 +76,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import GameModel from './GameModel.vue'
 import {
   worldWidth,
   worldHeight,
@@ -69,6 +89,13 @@ import {
   gridLines,
 } from '@/game/map'
 import { waterOutline } from '@/game/terrain'
+
+const terrainTiles = [
+  { name: 'land', model: 'tile-land', ground: '#465e43' },
+  { name: 'water', model: 'tile-water', ground: '#3d6678' },
+] as const
+// Four half-diamonds meet inside each repeat of the isometric pattern.
+const tilePositions = [[32, 0], [0, 16], [64, 16], [32, 32]]
 
 const emit = defineEmits<{
   tick: [delta: number]

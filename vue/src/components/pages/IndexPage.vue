@@ -12,23 +12,23 @@
         @select-area="selectArea"
         @command="onCommand"
     >
-      <GameObject
-          v-for="object in objects"
-          :key="object.id"
-          :object="object"
-          :selected="object.id === selectedObject?.id"
-          @select="selectObject(object.id)"
-          @target="queue => attack({ kind: 'object', id: object.id }, queue)"
-      />
-      <GameUnit
-          v-for="unit in units"
-          :key="unit.id"
-          :unit="unit"
-          :move-event="events.find(event => event.unitId === unit.id)"
-          :queue="store.state.commandQueue.byUnit[unit.id]"
-          @select="additive => selectUnit(unit.id, additive)"
-          @target="queue => attack({ kind: 'unit', id: unit.id }, queue)"
-      />
+      <template v-for="entity in visibleEntities" :key="`${entity.kind}-${entity.item.id}`">
+        <GameObject
+            v-if="entity.kind === 'object'"
+            :object="entity.item"
+            :selected="entity.item.id === selectedObject?.id"
+            @select="selectObject(entity.item.id)"
+            @target="queue => attack({ kind: 'object', id: entity.item.id }, queue)"
+        />
+        <GameUnit
+            v-else
+            :unit="entity.item"
+            :move-event="events.find(event => event.unitId === entity.item.id)"
+            :queue="store.state.commandQueue.byUnit[entity.item.id]"
+            @select="additive => selectUnit(entity.item.id, additive)"
+            @target="queue => attack({ kind: 'unit', id: entity.item.id }, queue)"
+        />
+      </template>
       <polygon
           v-if="ghost"
           :points="ghostPoints"
@@ -89,6 +89,11 @@ import { groupColor } from '@/game/groups'
 const store = useStore()
 const units = computed(() => store.state.game.units as Unit[])
 const objects = computed(() => store.state.game.objects as MapObject[])
+// Screen Y grows with world X + Y. Draw nearer models over distant ones.
+const visibleEntities = computed(() => [
+  ...objects.value.map(item => ({ kind: 'object' as const, item })),
+  ...units.value.map(item => ({ kind: 'unit' as const, item })),
+].sort((a, b) => (a.item.x + a.item.y) - (b.item.x + b.item.y)))
 const events = computed(() => store.state.game.events as MoveEvent[])
 const attacks = computed(() => store.state.game.attacks as AttackEvent[])
 const busyIds = () => new Set([...events.value, ...attacks.value].map(event => event.unitId))

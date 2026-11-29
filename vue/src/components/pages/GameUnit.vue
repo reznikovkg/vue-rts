@@ -21,7 +21,7 @@
       class="unit"
       :transform="`translate(${unitScreen.x} ${unitScreen.y})`"
       role="button"
-      aria-label="Персонаж"
+      :aria-label="unit.terrain === 'water' ? 'Лодка' : 'Персонаж'"
       :aria-pressed="unit.selected"
       tabindex="0"
       @click.stop="emit('select', $event.shiftKey)"
@@ -30,32 +30,45 @@
       @keydown.space.stop.prevent="emit('select', $event.shiftKey)"
   >
     <ellipse v-if="unit.selected" rx="18" ry="9" fill="none" stroke="#ffe08a" stroke-width="2" />
-    <circle
-        cy="-10"
-        :r="UNIT_RADIUS - 1"
-        :fill="groupColor(unit.group)"
-        :stroke="unit.terrain === 'water' ? '#d8f4ff' : '#493618'"
-        :stroke-dasharray="unit.terrain === 'water' ? '4 2' : undefined"
-        stroke-width="2"
+    <ellipse rx="12" ry="4" fill="#19261e" opacity="0.42" pointer-events="none" />
+    <circle cy="-10" :r="UNIT_RADIUS" fill="transparent" />
+    <GameModel
+        :model="unit.terrain === 'water' ? 'boat' : 'guard'"
+        :view="facing"
+        :scale="0.7"
+        :color="groupColor(unit.group)"
     />
     <g v-if="unit.health < unit.maxHealth" pointer-events="none">
-      <rect x="-12" y="-29" width="24" height="4" fill="#303b31" />
-      <rect x="-12" y="-29" :width="24 * unit.health / unit.maxHealth" height="4" fill="#e65a50" />
+      <rect x="-12" y="-37" width="24" height="4" fill="#303b31" />
+      <rect x="-12" y="-37" :width="24 * unit.health / unit.maxHealth" height="4" fill="#e65a50" />
     </g>
   </g>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import GameModel from './GameModel.vue'
 import type { Unit, MoveEvent } from '@/game/Unit'
 import { UNIT_RADIUS } from '@/game/occupancy'
 import { worldToScreen } from '@/game/map'
 import { groupColor } from '@/game/groups'
+import { facingFromStep, type UnitFacing } from '@/game/facing'
 
 const props = defineProps<{ unit: Unit; moveEvent?: MoveEvent; queue?: MoveEvent[] }>()
 const emit = defineEmits<{ select: [additive: boolean]; target: [queue: boolean] }>()
 
 const unitScreen = computed(() => worldToScreen(props.unit.x, props.unit.y))
+const facing = ref<UnitFacing>('sw')
+
+watch([() => props.unit, unitScreen], ([unit, point], [previousUnit, previousPoint]) => {
+  if (unit !== previousUnit) {
+    facing.value = 'sw'
+    return
+  }
+  // Use the actual step, including any sidestep around a collision.
+  facing.value = facingFromStep(point.x - previousPoint.x, point.y - previousPoint.y) ?? facing.value
+})
+
 const targetScreen = computed(() => worldToScreen(
   props.moveEvent?.x ?? props.unit.x,
   props.moveEvent?.y ?? props.unit.y,
