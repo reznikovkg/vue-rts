@@ -28,6 +28,13 @@ export const UPRIGHT = 'matrix(0.5 -0.5 1 1 0 0)'
 
 // фигурки персонажей смотрят вправо; part - кусок фигурки, от него зависит цвет
 export const FIGURES = {
+  worker: [
+    { tag: 'rect', part: 'dark', x: -0.18, y: -0.5, width: 0.13, height: 0.5 },
+    { tag: 'rect', part: 'dark', x: 0.06, y: -0.5, width: 0.13, height: 0.5 },
+    { tag: 'rect', part: 'body', x: -0.24, y: -0.87, width: 0.48, height: 0.52, rx: 0.08 },
+    { tag: 'circle', part: 'skin', cx: 0, cy: -1.02, r: 0.16 },
+    { tag: 'path', part: 'pole', d: 'M0.16 -0.46L0.47 -1.02M0.26 -1.02L0.59 -0.92' },
+  ],
   // оборотень: волк в профиль
   slow: [
     { tag: 'path', part: 'dark', d: 'M-0.4 -0.55Q-0.62 -0.62 -0.66 -0.86Q-0.5 -0.66 -0.34 -0.62Z' },

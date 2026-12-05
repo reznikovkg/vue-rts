@@ -1,0 +1,31 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import game, { MUTATIONS, PHASES } from '../store/game.js'
+import { createUnit, createBuilding, canAttack, isWorker, typeOf } from './entities.js'
+import { canPlaceUnit } from './placement.js'
+import { planAttacks } from './scenarios.js'
+
+const setup = () => {
+  const state = game.state()
+  const commit = (name, payload) => game.mutations[name](state, payload)
+  const getters = Object.fromEntries(Object.entries(game.getters).map(([name, fn]) => [name, fn(state)]))
+  for (const [name, fn] of Object.entries(game.getters)) Object.defineProperty(getters, name, { get: () => fn(state) })
+  const dispatch = (name, payload) => game.actions[name]({ state, getters, commit, dispatch }, payload)
+  return { state, commit, dispatch }
+}
+
+test('рабочий создается из хижины, наследует клан, не атакует', () => {
+  const { state, dispatch } = setup()
+  const house = state.entities.find(e => e.type === 'house')
+  dispatch('spawnUnits', { id: house.id, type: 'worker' })
+  const worker = state.entities.at(-1)
+  assert.ok(isWorker(worker))
+  assert.equal(worker.groupId, house.groupId)
+  assert.equal(typeOf(worker).capacity, 10)
+  assert.deepEqual(worker.cargo, { type: null, amount: 0 })
+  const enemy = createUnit('fast', 0, 0, 'other')
+  assert.equal(canAttack(worker, enemy), false)
+  assert.equal(canAttack(enemy, worker), true)
+  assert.equal(planAttacks([], 1, [worker], [enemy]).events.length, 0)
+  assert.ok(canPlaceUnit(state.map, state.entities.filter(e => e.id !== worker.id), typeOf(worker), worker))
+})

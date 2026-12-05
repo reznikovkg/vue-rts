@@ -15,7 +15,8 @@
         <template v-if="entityIsUnit">
           <span>Сила: <strong>{{ type.attack }}</strong></span>
           <span>Ходьба: <strong>{{ type.speed }} кл/с</strong></span>
-          <span>Атака: <strong>{{ type.attackSpeed }} уд/с</strong></span>
+          <span v-if="!type.capacity">Атака: <strong>{{ type.attackSpeed }} уд/с</strong></span>
+          <span v-if="type.capacity">Груз: <strong>{{ entity.cargo.amount }} / {{ type.capacity }}</strong></span>
         </template>
         <span>Клетка: <strong>{{ cell }}</strong></span>
       </div>
@@ -80,7 +81,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useStore } from 'vuex'
-import { isBuilt, isUnit, typeOf, UNIT_TYPES } from '@/game/entities'
+import { isBuilt, isUnit, isWorker, typeOf, UNIT_TYPES } from '@/game/entities'
 import { PHASES } from '@/store/game'
 
 const SPAWN_COUNTS = [1, 5, 10]
@@ -132,7 +133,7 @@ const orderStatus = computed(() => {
 
 // кланы, которые можно атаковать: живые и не единственный клан всех выбранных бойцов
 const attackOptions = computed(() => {
-  const units = selected.value.filter(isUnit)
+  const units = selected.value.filter((unit) => isUnit(unit) && !isWorker(unit))
   if (!units.length || finished.value) return []
   const ownGroups = new Set(units.map((unit) => unit.groupId))
   const aliveGroups = new Set(store.state.game.entities.map((item) => item.groupId))
