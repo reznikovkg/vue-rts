@@ -7,6 +7,7 @@ import { BUILDING_TYPES, canAttack, createBuilding, createUnit, isBuilding, isBu
 import { addOrders, ORDER_TYPES } from '../game/events.js'
 import { advanceFrame } from '../game/frame.js'
 import { createGroup } from '../game/groups.js'
+import { changeResources } from '../game/economy.js'
 import { createBase, createBattle, DEFAULT_GROUP_COUNT, planAttacks } from '../game/scenarios.js'
 import { getGameResult, remainingGroups } from '../game/result.js'
 import { canPlaceBuilding, shipyardDirection, snapToGrid } from '../game/placement.js'
@@ -51,6 +52,7 @@ export const MUTATIONS = {
   SET_PLACEMENT: 'SET_PLACEMENT',
   SET_BUILD_GROUP: 'SET_BUILD_GROUP',
   ADD_GROUP: 'ADD_GROUP',
+  CHANGE_RESOURCES: 'CHANGE_RESOURCES',
 }
 
 // Если была уничтожена последняя сущность предпоследней группы, игра окончена.
@@ -106,6 +108,7 @@ export default {
     isSelected: (state) => (id) => state.selectedIds.includes(id),
     getUnitEvents: (state) => (id) => state.events.filter((event) => event.unitId === id),
     getGroup: (state) => (id) => state.groups.find((group) => group.id === id),
+    getResources: (state) => (groupId) => state.groups.find((group) => group.id === groupId)?.resources ?? null,
     getRemainingGroups: (state) => remainingGroups(state.entities),
     getCameraMatrix: (state) => cameraMatrix(state.camera, state.viewport),
     toScreen: (state) => (point) => worldToScreen(state.camera, state.viewport, point),
@@ -180,6 +183,12 @@ export default {
     },
     [MUTATIONS.SET_BUILD_GROUP]: (state, groupId) => {
       state.buildGroupId = groupId
+    },
+    [MUTATIONS.CHANGE_RESOURCES]: (state, { groupId, delta }) => {
+      const group = state.groups.find((item) => item.id === groupId)
+      if (!group) return
+      const resources = changeResources(group.resources, delta)
+      if (resources) group.resources = resources
     },
     [MUTATIONS.ADD_GROUP]: (state, group) => {
       state.groups = [...state.groups, group]
