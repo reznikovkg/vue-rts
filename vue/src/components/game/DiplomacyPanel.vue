@@ -11,6 +11,7 @@
       </div>
     </div>
     <small>{{ store.state.game.diplomacyMessage }}</small>
+    <div>Открыто клеток: {{ exploredCount }} · Сейчас видно: {{ visibleCount }}</div>
   </details>
 </template>
 <script setup>
@@ -21,6 +22,8 @@ import { PHASES } from '@/store/game'
 const store = useStore()
 const groups = computed(() => store.state.game.groups)
 const current = computed(() => store.state.game.buildGroupId)
+const exploredCount = computed(() => Object.keys(store.getters['game/getVisibility']?.explored ?? {}).length)
+const visibleCount = computed(() => Object.keys(store.getters['game/getVisibility']?.visible ?? {}).length)
 const others = computed(() => groups.value.filter(g => g.id !== current.value))
 const finished = computed(() => store.state.game.phase === PHASES.FINISHED)
 const allied = id => relationOf(store.state.game.relations,current.value,id) === RELATIONS.ALLY

@@ -9,6 +9,7 @@ import { advanceFrame } from '../game/frame.js'
 import { createGroup } from '../game/groups.js'
 import { changeRelation } from '../game/diplomacy.js'
 import { RELATIONS } from '../game/relations.js'
+import { updateVisibility, canObserve, rememberedBuildings } from '../game/visibility.js'
 import { createBase, createBattle, DEFAULT_GROUP_COUNT, planAttacks } from '../game/scenarios.js'
 import { getGameResult, remainingGroups, DEFAULT_VICTORY, normalizeVictory } from '../game/result.js'
 import { canPlaceBuilding, shipyardDirection, snapToGrid } from '../game/placement.js'
@@ -85,12 +86,17 @@ const resetUnits = (state, unitIds) => {
   })
 }
 
+const map = createSquareMap(MAP_SIZE)
+const refreshVisibility = state => {
+  state.visibility = updateVisibility(state.map,state.entities,state.groups,state.visibility)
+}
+const observed = state => state.visibility?.[state.buildGroupId]
+
 export default {
   namespaced: true,
   state: () => {
-    const map = createSquareMap(MAP_SIZE)
     const battle = createBattle(map)
-    return {
+    const state = {
     map,
     ...battle, // кланы, все объекты карты и подготовленные очереди
     statistics: createStatistics(battle.groups),
@@ -107,9 +113,16 @@ export default {
     buildGroupId: 'group1',
     relations: {},
     diplomacyMessage: '',
-  }),
+    visibility: {},
+    }
+    refreshVisibility(state)
+    return state
+  },
   getters: {
     getMap: (state) => state.map,
+    getVisibility: observed,
+    getVisibleEntities: state => state.entities.filter(e => canObserve(observed(state),e,state.buildGroupId)),
+    getRememberedBuildings: state => rememberedBuildings(observed(state),state.entities,state.buildGroupId),
     getUnits: (state) => state.entities.filter(isUnit).sort(byDepth),
     getBuildings: (state) => state.entities.filter(isBuilding).sort(byDepth),
     // здания и персонажи вместе, от дальних к ближним: ближние рисуются поверх
@@ -160,6 +173,7 @@ export default {
       state.entities = state.entities.filter((entity) => entity.id !== id)
       state.selectedIds = state.selectedIds.filter((selectedId) => selectedId !== id)
       state.events = state.events.filter((event) => event.unitId !== id)
+      refreshVisibility(state)
       finishIfNeeded(state)
     },
     [MUTATIONS.SET_MAP_SIZE]: (state, size) => {
@@ -177,7 +191,9 @@ export default {
         buildGroupId: state.scenario?.groups[0]?.id ?? 'group1',
         relations: {},
         diplomacyMessage: '',
+        visibility: {},
       })
+      refreshVisibility(state)
       state.statistics = createStatistics(state.groups)
     },
     [MUTATIONS.LOAD_SCENARIO]: (state, draft) => {
@@ -215,12 +231,14 @@ export default {
       state.events = next.events
       recordFrameStatistics(state.statistics, next.kills, next.deliveries)
       state.elapsedSeconds += dt
+      refreshVisibility(state)
       const aliveIds = new Set(state.entities.map((entity) => entity.id))
       state.selectedIds = state.selectedIds.filter((id) => aliveIds.has(id))
       finishIfNeeded(state)
     },
     [MUTATIONS.ADD_ENTITY]: (state, entity) => {
       state.entities = [...state.entities, entity]
+      refreshVisibility(state)
       // новый объект мог перекрыть путь; приказ сохраняем, маршрут пересчитаем в кадре
       state.entities.filter(isUnit).forEach((unit) => {
         unit.activeEventId = null
@@ -234,6 +252,7 @@ export default {
     },
     [MUTATIONS.ADD_GROUP]: (state, group) => {
       state.groups = [...state.groups, group]
+      refreshVisibility(state)
       addStatisticsGroup(state.statistics, group.id)
     },
   },
