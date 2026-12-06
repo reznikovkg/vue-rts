@@ -3,7 +3,7 @@
 
 import { cameraMatrix, createCamera, panCamera, screenToWorld, worldToScreen, zoomCamera } from '../game/camera.js'
 import { containsPoint, createSquareMap } from '../game/map.js'
-import { BUILDING_TYPES, canAttack, createBuilding, createUnit, isBuilding, isBuilt, isUnit, typeOf, UNIT_TYPES } from '../game/entities.js'
+import { BUILDING_TYPES, canAttack, createBuilding, createUnit, isBuilding, isBuilt, isResource, isUnit, isWorker, typeOf, UNIT_TYPES } from '../game/entities.js'
 import { addOrders, ORDER_TYPES } from '../game/events.js'
 import { advanceFrame } from '../game/frame.js'
 import { createGroup } from '../game/groups.js'
@@ -255,6 +255,13 @@ export default {
           }
         })
       })
+    },
+    gatherSelected: ({ commit, state, getters }, { targetId, append = false }) => {
+      if (state.phase === PHASES.FINISHED) return
+      const source = state.entities.find(entity => entity.id === targetId && isResource(entity) && entity.remaining > 0)
+      if (!source) return
+      const unitIds = getters.getSelected.filter(isWorker).map(unit => unit.id)
+      if (unitIds.length) commit(MUTATIONS.ADD_ORDERS, { unitIds, order: { type: ORDER_TYPES.GATHER, targetId }, append })
     },
     attackSelected: ({ commit, state, getters }, { targetId, append = false }) => {
       if (state.phase === PHASES.FINISHED) return

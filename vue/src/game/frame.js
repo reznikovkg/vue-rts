@@ -1,6 +1,8 @@
 // Один кадр: берём состояние карты и текущие события, применяем приказы и
 // возвращаем новое состояние. Компоненты ничего не рассчитывают сами.
 import { advanceBattle } from './combat.js'
+import { advanceGathering, stopWorkMovement } from './gathering.js'
+import { isResource } from './entities.js'
 import { canAttack, isBuilding, isBuilt, isUnit, stepToTarget, typeOf } from './entities.js'
 import { ORDER_TYPES, removeOrder } from './events.js'
 import { advanceUnit, routeUnit } from './pathfinding.js'
@@ -32,6 +34,10 @@ export const advanceFrame = (entities, events, dt, map) => {
       } else unit.target = { ...event.target }
       unit.attackTargetId = null
       unit.attackCooldown = 0
+    } else if (event?.type === ORDER_TYPES.GATHER) {
+      if (unit.activeEventId !== event.id) stopWorkMovement(unit)
+      unit.attackTargetId = null
+      unit.attackCooldown = 0
     } else if (event?.type === ORDER_TYPES.ATTACK) {
       if (unit.activeEventId !== event.id) {
         unit.target = null
@@ -60,7 +66,8 @@ export const advanceFrame = (entities, events, dt, map) => {
   })
 
   // Движение и бой рассчитываются в одной симуляции, а не в SVG-компонентах.
-  nextEntities = advanceBattle(nextEntities, dt, map)
+  const workingIds = new Set(nextEntities.filter(isUnit).filter(unit => firstOrder(unit)?.type === ORDER_TYPES.GATHER).map(unit => unit.id))
+  nextEntities = advanceBattle(nextEntities, dt, map, workingIds)
   const aliveIds = new Set(nextEntities.map((entity) => entity.id))
   nextEvents = nextEvents.filter((event) => aliveIds.has(event.unitId))
 
@@ -68,6 +75,14 @@ export const advanceFrame = (entities, events, dt, map) => {
     const event = firstOrder(unit)
     if (!event) return
 
+    if (event.type === ORDER_TYPES.GATHER) {
+      if (advanceGathering(map, nextEntities, unit, event, dt)) {
+        stopWorkMovement(unit)
+        finish(event)
+        activate(unit)
+      }
+      return
+    }
     if (event.type === ORDER_TYPES.ATTACK) {
       // Атака завершается, когда цель погибла или перестала быть доступна.
       if (!canAttack(unit, nextEntities.find((entity) => entity.id === event.targetId))) {
@@ -97,5 +112,6 @@ export const advanceFrame = (entities, events, dt, map) => {
 
   nextEntities.filter(isUnit).forEach((unit) => delete unit.remainingTime)
 
+  nextEntities = nextEntities.filter(entity => !isResource(entity) || entity.remaining > 0)
   return { entities: nextEntities, events: nextEvents }
 }

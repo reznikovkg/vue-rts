@@ -59,3 +59,56 @@ test('склад строится для выбранного клана и го
   commit(MUTATIONS.TICK, 2)
   assert.equal(isBuilt(state.entities.find(e => e.id === warehouse.id)), true)
 })
+
+import { advanceFrame } from './frame.js'
+import { ORDER_TYPES, addOrders } from './events.js'
+const gatherFixture = (stock = 40, distance = 1) => {
+  const { state, commit, dispatch } = setup()
+  const worker = createUnit('worker', 0.5, 0.5)
+  const source = createResource('wood', 0.5 + distance, 0.5, stock)
+  state.entities = [worker, source, createBuilding('house', -30, -30, 'group2')]
+  state.events = []
+  commit(MUTATIONS.SET_SELECTED, [worker.id])
+  dispatch('gatherSelected', { targetId: source.id })
+  dispatch('start')
+  const get = id => state.entities.find(e => e.id === id)
+  return { state, commit, dispatch, worker, source, get }
+}
+
+test('добыча идет по dt, на паузе прекращается, груз ограничен 10', () => {
+  const { state, commit, dispatch, worker, source, get } = gatherFixture()
+  commit(MUTATIONS.TICK, 0.5)
+  assert.equal(get(worker.id).cargo.amount, 0)
+  dispatch('pause')
+  commit(MUTATIONS.TICK, 10)
+  assert.equal(get(source.id).remaining, 40)
+  dispatch('start')
+  commit(MUTATIONS.TICK, 0.5)
+  assert.equal(get(worker.id).cargo.amount, 1)
+  commit(MUTATIONS.TICK, 20)
+  assert.equal(get(worker.id).cargo.amount, 10)
+  assert.equal(get(source.id).remaining, 30)
+  assert.equal(state.events.length, 0)
+})
+
+test('исчерпанный ресурс исчезает, груз остается у рабочего', () => {
+  const { state, commit, worker, source, get } = gatherFixture(3)
+  const before = JSON.stringify(state.entities)
+  const result = advanceFrame(state.entities, state.events, 3, state.map)
+  assert.equal(JSON.stringify(state.entities), before)
+  assert.ok(!result.entities.some(e => e.id === source.id))
+  commit(MUTATIONS.TICK, 3)
+  assert.equal(get(source.id), undefined)
+  assert.equal(get(worker.id).cargo.amount, 3)
+})
+
+test('рабочий подходит к ресурсу, не проходя через препятствия', () => {
+  const { state, commit, worker, source, get } = gatherFixture(4, 6)
+  for (let i = 0; i < 100 && get(source.id); i++) {
+    commit(MUTATIONS.TICK, 0.1)
+    const unit = get(worker.id)
+    assert.ok(canPlaceUnit(state.map, state.entities.filter(e => e.id !== unit.id), typeOf(unit), unit))
+  }
+  assert.equal(get(source.id), undefined)
+  assert.equal(get(worker.id).cargo.amount, 4)
+})

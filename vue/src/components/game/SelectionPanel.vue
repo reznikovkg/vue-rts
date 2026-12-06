@@ -17,7 +17,7 @@
           <span>Сила: <strong>{{ type.attack }}</strong></span>
           <span>Ходьба: <strong>{{ type.speed }} кл/с</strong></span>
           <span v-if="!type.capacity">Атака: <strong>{{ type.attackSpeed }} уд/с</strong></span>
-          <span v-if="type.capacity">Груз: <strong>{{ entity.cargo.amount }} / {{ type.capacity }}</strong></span>
+          <span v-if="type.capacity">Груз: <strong>{{ entity.cargo.amount }} / {{ type.capacity }} {{ resourceLabels[entity.cargo.type] ?? '' }}</strong></span>
         </template>
         <span v-if="type.storage">Принимает все виды ресурсов своего клана</span>
         <span>Клетка: <strong>{{ cell }}</strong></span>
@@ -85,6 +85,7 @@ import { computed } from 'vue'
 import { useStore } from 'vuex'
 import { isBuilt, isResource, isUnit, isWorker, typeOf, UNIT_TYPES } from '@/game/entities'
 import { PHASES } from '@/store/game'
+import { RESOURCE_TYPES as resourceLabels } from '@/game/economy'
 
 const SPAWN_COUNTS = [1, 5, 10]
 
@@ -131,6 +132,7 @@ const progressStyle = computed(() => ({ width: `${buildPercent.value}%` }))
 
 const orderStatus = computed(() => {
   if (!orders.value.length) return 'Ожидает приказа'
+  if (orders.value[0].type === 'gather') return 'Добывает / идет к ресурсу'
   return orders.value[0].type === 'attack' ? 'Атакует противника' : 'Перемещается'
 })
 
