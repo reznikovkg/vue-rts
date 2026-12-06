@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createUnit, createBuilding, canAttack, isUnit, typeOf } from './entities.js'
+import { createUnit, createBuilding, canAttack, isResource, isUnit, typeOf } from './entities.js'
 import { createGroup, createGroups, colorOf } from './groups.js'
 import { createBattle } from './scenarios.js'
 import { getGameResult, remainingGroups } from './result.js'
@@ -25,8 +25,9 @@ test('каждый сценарий создаёт нужное число гр�
   for (const groupCount of [2, 3, 4, 9]) {
     const { groups, entities, events, nextEventId } = createBattle(createSquareMap(120), groupCount)
     assert.equal(groups.length, groupCount)
-    assert.equal(entities.length, groupCount * 5)
-    assert.ok(entities.every((entity) => groups.some((group) => group.id === entity.groupId)))
+    assert.equal(entities.filter(e => !isResource(e)).length, groupCount * 5)
+    assert.equal(entities.filter(isResource).length, groupCount * 4)
+    assert.ok(entities.filter(e => !isResource(e)).every((entity) => groups.some((group) => group.id === entity.groupId)))
     assert.equal(new Set(entities.map((entity) => entity.id)).size, entities.length)
     assert.ok(events.length > 0)
     assert.equal(new Set(events.map((event) => event.id)).size, events.length)
@@ -68,7 +69,7 @@ test('сценарные здания и персонажи стоят на су
     const { entities } = createBattle(map, groupCount)
     entities.forEach((entity) => {
       const others = entities.filter((other) => other.id !== entity.id)
-      assert.ok(isUnit(entity)
+      assert.ok((isUnit(entity) || isResource(entity))
         ? canPlaceUnit(map, others, typeOf(entity), entity)
         : canPlaceBuilding(map, others, entity.type, entity), `${groupCount}: ${entity.type}`)
     })

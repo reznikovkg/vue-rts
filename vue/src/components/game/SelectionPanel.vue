@@ -11,7 +11,8 @@
         <span class="selection-panel__group" :style="groupStyle">{{ groupName }}</span>
       </div>
       <div class="selection-panel__details">
-        <span>Здоровье: <strong>{{ entity.hp }} / {{ type.maxHp }}</strong></span>
+        <span v-if="entityIsResource">Запас: <strong>{{ entity.remaining }}</strong></span>
+        <span v-else>Здоровье: <strong>{{ entity.hp }} / {{ type.maxHp }}</strong></span>
         <template v-if="entityIsUnit">
           <span>Сила: <strong>{{ type.attack }}</strong></span>
           <span>Ходьба: <strong>{{ type.speed }} кл/с</strong></span>
@@ -81,7 +82,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useStore } from 'vuex'
-import { isBuilt, isUnit, isWorker, typeOf, UNIT_TYPES } from '@/game/entities'
+import { isBuilt, isResource, isUnit, isWorker, typeOf, UNIT_TYPES } from '@/game/entities'
 import { PHASES } from '@/store/game'
 
 const SPAWN_COUNTS = [1, 5, 10]
@@ -95,6 +96,7 @@ const selected = computed(() => store.getters['game/getSelected'])
 const emptySelection = computed(() => !selected.value.length)
 const multiple = computed(() => selected.value.length > 1)
 const entity = computed(() => selected.value[0] ?? null)
+const entityIsResource = computed(() => isResource(entity.value))
 const entityIsUnit = computed(() => !!entity.value && isUnit(entity.value))
 const type = computed(() => entity.value && typeOf(entity.value))
 const group = computed(() => entity.value && store.getters['game/getGroup'](entity.value.groupId))

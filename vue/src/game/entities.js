@@ -3,8 +3,9 @@
 // size - сторона квадрата в клетках (на экране ромб), скорость считается в клетках в секунду
 
 import { TERRAIN_TYPES } from './map.js'
+import { RESOURCE_TYPES } from './economy.js'
 
-export const KINDS = { UNIT: 'unit', BUILDING: 'building' }
+export const KINDS = { UNIT: 'unit', BUILDING: 'building', RESOURCE: 'resource' }
 
 // водным типам пока заданы базовые боевые характеристики медленного персонажа
 export const UNIT_TYPES = {
@@ -30,7 +31,15 @@ export const BUILDING_TYPES = {
   waterBase: { name: 'Пристань', maxHp: 160, size: 3, height: 0.6, buildTime: 3, color: '#438a98', terrain: TERRAIN_TYPES.WATER, spawns: 'swimmer' },
 }
 
+export const RESOURCE_NODES = Object.fromEntries(Object.entries({ wood: '#438a43', stone: '#9da5ac', ore: '#a46c49', gold: '#e7bc42' }).map(([type, color]) => [type, { name: RESOURCE_TYPES[type], color, size: 1, terrain: TERRAIN_TYPES.LAND, maxHp: 1 }]))
+
 let nextId = 1
+
+// hp используется общей симуляцией для проверки существования; запас хранится отдельно.
+export const createResource = (type, x, y, remaining = 40) => ({
+  id: nextId++, kind: KINDS.RESOURCE, type, groupId: null, x, y, hp: 1, remaining,
+})
+export const isResource = (entity) => entity?.kind === KINDS.RESOURCE
 
 // target - текущая цель, path - следующие точки пути, repathDelay - пауза до следующей попытки обхода
 export const createUnit = (type, x, y, groupId = 'group1') => ({
@@ -52,7 +61,7 @@ export const shipPoints = (x, y, size) => [
   [0.5, 0], [0.25, 0.3], [-0.35, 0.3], [-0.45, 0], [-0.35, -0.3], [0.25, -0.3],
 ].map(([dx, dy]) => `${x + dx * size},${y + dy * size}`).join(' ')
 
-export const typeOf = (entity) => (entity.kind === KINDS.UNIT ? UNIT_TYPES : BUILDING_TYPES)[entity.type]
+export const typeOf = (entity) => (isResource(entity) ? RESOURCE_NODES : entity.kind === KINDS.UNIT ? UNIT_TYPES : BUILDING_TYPES)[entity.type]
 
 export const isUnit = (entity) => entity.kind === KINDS.UNIT
 
@@ -65,7 +74,7 @@ export const isWorker = (entity) => !!entity && isUnit(entity) && !!UNIT_TYPES[e
 
 // атаковать можно только живого противника, будь то персонаж или здание
 export const canAttack = (unit, target) =>
-  !!unit && isUnit(unit) && !isWorker(unit) && unit.hp > 0 && !!target && target.hp > 0 && unit.groupId !== target.groupId
+  !!unit && isUnit(unit) && !isWorker(unit) && unit.hp > 0 && !!target && !isResource(target) && target.hp > 0 && unit.groupId !== target.groupId
 
 // сначала ищем фигуру под курсором, затем небольшой допуск вокруг нее
 const HIT_PADDING = 0.35
@@ -81,7 +90,7 @@ const containsEntity = (entity, point, padding) => {
 export const entityAtPoint = (entities, point) => {
   const units = entities.filter((entity) => entity.hp > 0 && isUnit(entity)).sort(byDepth).reverse()
   const buildings = entities.filter((entity) => entity.hp > 0 && isBuilding(entity)).sort(byDepth).reverse()
-  const visible = [...units, ...buildings]
+  const visible = [...units, ...buildings, ...entities.filter(isResource).sort(byDepth).reverse()]
   return visible.find((entity) => containsEntity(entity, point, 0))
     ?? visible.find((entity) => containsEntity(entity, point, HIT_PADDING))
     ?? null

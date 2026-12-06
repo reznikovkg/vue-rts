@@ -29,3 +29,15 @@ test('рабочий создается из хижины, наследует к
   assert.equal(planAttacks([], 1, [worker], [enemy]).events.length, 0)
   assert.ok(canPlaceUnit(state.map, state.entities.filter(e => e.id !== worker.id), typeOf(worker), worker))
 })
+
+import { createResource, isResource } from './entities.js'
+import { getGameResult } from './result.js'
+test('ресурсы нейтральны, занимают место и не влияют на победу', () => {
+  const { state } = setup()
+  const nodes = state.entities.filter(isResource)
+  assert.equal(nodes.length, 8)
+  const worker = createUnit('worker', nodes[0].x, nodes[0].y)
+  assert.equal(canPlaceUnit(state.map, nodes, typeOf(worker), worker), false)
+  assert.equal(canAttack(createUnit('fast', 0, 0), nodes[0]), false)
+  assert.equal(getGameResult([worker, ...nodes]).winnerGroupId, worker.groupId)
+})

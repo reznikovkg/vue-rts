@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createStore } from 'vuex'
 import { useGameEvents } from '../composables/useGameEvents.js'
 import game, { MUTATIONS, PHASES } from '../store/game.js'
-import { createBuilding, createUnit, isUnit, typeOf, UNIT_TYPES, BUILDING_TYPES } from './entities.js'
+import { createBuilding, createUnit, isResource, isUnit, typeOf, UNIT_TYPES, BUILDING_TYPES } from './entities.js'
 import { worldToScreen } from './camera.js'
 import { canPlaceUnit } from './placement.js'
 
@@ -154,8 +154,8 @@ test('все готовые сценарии автоматически доиг
     for (let i = 0; i < 3000 && state.phase !== PHASES.FINISHED; i++) commit(MUTATIONS.TICK, 0.1)
     assert.equal(state.phase, PHASES.FINISHED, `${groupCount} кланов`)
     assert.ok(state.winnerGroupId)
-    assert.equal(new Set(state.entities.map((entity) => entity.groupId)).size, 1)
-    assert.ok(state.entities.every((entity) => entity.groupId === state.winnerGroupId))
+    assert.equal(new Set(state.entities.filter(e => !isResource(e)).map((entity) => entity.groupId)).size, 1)
+    assert.ok(state.entities.filter(e => !isResource(e)).every((entity) => entity.groupId === state.winnerGroupId))
   }
 })
 

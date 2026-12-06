@@ -21,6 +21,7 @@
             :building="item.entity"
             :actions="actions"
           />
+          <MapResource v-else-if="isResource(item.entity)" :resource="item.entity" :actions="actions" />
           <MapUnit
             v-else
             :unit="item.entity"
@@ -88,7 +89,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useStore } from 'vuex'
 import { clamp, screenToWorld } from '@/game/camera'
-import { BUILDING_TYPES, canAttack, entityAtPoint, isBuilding, typeOf } from '@/game/entities'
+import { BUILDING_TYPES, canAttack, entityAtPoint, isBuilding, isResource, typeOf } from '@/game/entities'
 import { isClick, toRect } from '@/game/selection'
 import { buildingTop, rectOf } from '@/game/visuals'
 import { useGameLoop } from '@/composables/useGameLoop'
@@ -96,6 +97,7 @@ import { useKeyboard } from '@/composables/useKeyboard'
 import MapGround from './MapGround.vue'
 import MapBuilding from './MapBuilding.vue'
 import MapUnit from './MapUnit.vue'
+import MapResource from './MapResource.vue'
 import BuildingGhost from './BuildingGhost.vue'
 import MapEffects from './MapEffects.vue'
 import MapFog from './MapFog.vue'
@@ -144,7 +146,7 @@ const healthTop = (entity) => {
   return toScreen({ x: entity.x - lift, y: entity.y - lift }).y - HP_OFFSET
 }
 const healthBars = computed(() => store.state.game.entities
-  .filter((entity) => entity.hp < typeOf(entity).maxHp || store.getters['game/isSelected'](entity.id))
+  .filter((entity) => !isResource(entity) && (entity.hp < typeOf(entity).maxHp || store.getters['game/isSelected'](entity.id)))
   .map((entity) => ({
     id: entity.id,
     transform: `translate(${toScreen(entity).x}, ${healthTop(entity)})`,

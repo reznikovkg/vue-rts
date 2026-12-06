@@ -4,6 +4,7 @@ import { addOrders, ORDER_TYPES } from './events.js'
 import { createGroups } from './groups.js'
 import { findBuildingSpot } from './placement.js'
 import { findSpawnPoint } from './spawn.js'
+import { createResourceNodes } from './resource-nodes.js'
 
 export const DEFAULT_GROUP_COUNT = 2
 const BASE_RADIUS = 28 // на таком расстоянии от центра карты кланы ставят базы
@@ -50,6 +51,7 @@ export const createBattle = (map, groupCount = DEFAULT_GROUP_COUNT) => {
   const groups = createGroups(groupCount)
   const entities = []
   groups.forEach((group, index) => entities.push(...createBase(map, entities, group, index + 1)))
+  entities.push(...createResourceNodes(map, entities, entities.filter(e => e.type === 'castle')))
   const { events, nextEventId } = planAttacks([], 1, entities.filter(isUnit), entities)
   return { groups, entities, events, nextEventId }
 }
