@@ -102,6 +102,7 @@ export default {
     viewport: { width: 0, height: 0 },
     placement: null,
     buildGroupId: 'group1',
+    relations: {},
     }
   },
   getters: {
@@ -171,6 +172,7 @@ export default {
         camera: createCamera(),
         placement: null,
         buildGroupId: state.scenario?.groups[0]?.id ?? 'group1',
+        relations: {},
       })
       state.statistics = createStatistics(state.groups)
     },

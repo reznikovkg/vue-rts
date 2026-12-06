@@ -30,13 +30,13 @@
       <SaveLoadPanel />
       <div class="game-page__divider"></div>
       <div class="game-page__header">
-        <div class="game-page__title">Кланы</div>
+        <div class="game-page__title">Нации (кланы)</div>
         <button
           type="button"
           class="game-page__add"
           :disabled="finished"
           @click="addGroup"
-        >+ Клан</button>
+        >+ Нация</button>
       </div>
       <!-- кланов может быть сколько угодно: длинный список прокручивается -->
       <div class="game-page__groups">
