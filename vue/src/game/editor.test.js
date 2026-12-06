@@ -24,3 +24,16 @@ test('изменение размера запускает новую подго
   game.actions.resizeMap({ commit: (key, value) => game.mutations[key](state, value) }, 16)
   assert.ok(state.groups.every(group => state.entities.some(e => e.groupId === group.id)))
 })
+
+import { newDraft, addObject, paintTerrain, removeObject, instantiateObjects } from './editor.js'
+test('редактор размещает объекты, проверяет столкновения и местность', () => {
+  let draft = newDraft(40)
+  draft = addObject(draft,'building','house','group1',{x:0,y:0})
+  assert.throws(() => addObject(draft,'unit','slow','group2',{x:.5,y:.5}))
+  assert.throws(() => paintTerrain(draft,{x:.5,y:.5},'water'))
+  draft = paintTerrain(draft,{x:8.5,y:8.5},'water')
+  assert.throws(() => addObject(draft,'unit','slow','group2',{x:8.5,y:8.5}))
+  draft = addObject(draft,'unit','swimmer','group2',{x:8.5,y:8.5})
+  assert.equal(instantiateObjects(draft).length,2)
+  assert.equal(removeObject(draft,0).objects.length,1)
+})
