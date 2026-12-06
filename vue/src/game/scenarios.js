@@ -13,7 +13,7 @@ const START_UNITS = ['slow', 'slow', 'fast']
 // кланы расходятся по кругу от центра, угол у каждого свой; занято - берем ближайшее свободное место
 export const createBase = (map, entities, group, index) => {
   const angle = index * 2.4
-  const near = { x: Math.cos(angle) * BASE_RADIUS, y: Math.sin(angle) * BASE_RADIUS }
+  const near = { x: Math.cos(angle) * Math.min(BASE_RADIUS, (map.bounds.maxX - map.bounds.minX) * (28 / 120)), y: Math.sin(angle) * Math.min(BASE_RADIUS, (map.bounds.maxY - map.bounds.minY) * (28 / 120)) }
   const castleSpot = findBuildingSpot(map, entities, 'castle', near)
   if (!castleSpot) return []
   const base = [createBuilding('castle', castleSpot.x, castleSpot.y, group.id)]

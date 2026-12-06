@@ -17,6 +17,10 @@
         >{{ pauseLabel }}</button>
         <button type="button" @click="restart">Заново</button>
       </div>
+      <div class="game-page__controls">
+        <input v-model.number="mapSize" type="number" min="16" max="160" style="width: 70px" aria-label="Размер карты" />
+        <button type="button" :disabled="!validMapSize(mapSize)" @click="resizeMap">Новая карта</button>
+      </div>
       <div class="game-page__info">
         {{ phaseLabel }} · {{ timeLabel }} <span class="game-page__shortcut">Пробел — пауза</span>
       </div>
@@ -69,12 +73,13 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import BuildPanel from '@/components/game/BuildPanel.vue'
 import GameField from '@/components/game/GameField.vue'
 import MiniMap from '@/components/game/MiniMap.vue'
 import SelectionPanel from '@/components/game/SelectionPanel.vue'
+import { validMapSize } from '@/game/map'
 import { PHASES } from '@/store/game'
 import { isBuilding, isUnit } from '@/game/entities'
 import { useGameEvents } from '@/composables/useGameEvents'
@@ -92,6 +97,12 @@ const PAUSE_LABELS = {
 
 const store = useStore()
 const actions = useGameEvents()
+const currentSize = computed(() => store.state.game.map.bounds.maxX - store.state.game.map.bounds.minX)
+const mapSize = ref(currentSize.value)
+watch(currentSize, size => { mapSize.value = size })
+const resizeMap = () => {
+  if (window.confirm('Начать новую игру на карте другого размера?')) store.dispatch('game/resizeMap', mapSize.value)
+}
 const phase = computed(() => store.state.game.phase)
 const finished = computed(() => phase.value === PHASES.FINISHED)
 const groups = computed(() => store.state.game.groups)

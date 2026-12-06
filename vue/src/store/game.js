@@ -2,7 +2,7 @@
 // Компоненты отображают готовое состояние, а TICK применяет события кадра.
 
 import { cameraMatrix, createCamera, panCamera, screenToWorld, worldToScreen, zoomCamera } from '../game/camera.js'
-import { containsPoint, createSquareMap } from '../game/map.js'
+import { containsPoint, createSquareMap, validMapSize } from '../game/map.js'
 import { BUILDING_TYPES, canAttack, createBuilding, createUnit, isBuilding, isBuilt, isUnit, typeOf, UNIT_TYPES } from '../game/entities.js'
 import { addOrders, ORDER_TYPES } from '../game/events.js'
 import { advanceFrame } from '../game/frame.js'
@@ -44,6 +44,7 @@ export const MUTATIONS = {
   ADD_ORDERS: 'ADD_ORDERS',
   REMOVE_ENTITY: 'REMOVE_ENTITY',
   NEW_GAME: 'NEW_GAME',
+  SET_MAP_SIZE: 'SET_MAP_SIZE',
   SET_ORDERS: 'SET_ORDERS',
   SET_PHASE: 'SET_PHASE',
   TICK: 'TICK',
@@ -79,7 +80,7 @@ const map = createSquareMap(MAP_SIZE)
 export default {
   namespaced: true,
   state: () => ({
-    map,
+    map: createSquareMap(MAP_SIZE),
     ...createBattle(map), // кланы, все объекты карты и подготовленные очереди
     phase: PHASES.READY,
     winnerGroupId: null,
@@ -143,6 +144,9 @@ export default {
       state.selectedIds = state.selectedIds.filter((selectedId) => selectedId !== id)
       state.events = state.events.filter((event) => event.unitId !== id)
       finishIfNeeded(state)
+    },
+    [MUTATIONS.SET_MAP_SIZE]: (state, size) => {
+      if (validMapSize(size)) state.map = createSquareMap(size)
     },
     [MUTATIONS.NEW_GAME]: (state, groupCount) => {
       Object.assign(state, createBattle(state.map, groupCount), {
@@ -260,6 +264,11 @@ export default {
       if (entity && isUnit(entity)) commit(MUTATIONS.REMOVE_ENTITY, id)
     },
     // новая партия; без числа - столько же кланов, сколько сейчас
+    resizeMap: ({ commit }, size) => {
+      if (!validMapSize(size)) return
+      commit(MUTATIONS.SET_MAP_SIZE, size)
+      commit(MUTATIONS.NEW_GAME, DEFAULT_GROUP_COUNT)
+    },
     newGame: ({ commit, state }, groupCount = state.groups.length || DEFAULT_GROUP_COUNT) => {
       commit(MUTATIONS.NEW_GAME, groupCount)
     },
