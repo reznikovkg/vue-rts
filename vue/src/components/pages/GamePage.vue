@@ -27,6 +27,7 @@
         {{ phaseLabel }} · {{ timeLabel }} <span class="game-page__shortcut">Пробел — пауза</span>
       </div>
 
+      <SaveLoadPanel />
       <div class="game-page__divider"></div>
       <div class="game-page__header">
         <div class="game-page__title">Кланы</div>
@@ -82,6 +83,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import BuildPanel from '@/components/game/BuildPanel.vue'
 import VictorySettings from '@/components/game/VictorySettings.vue'
+import SaveLoadPanel from '@/components/game/SaveLoadPanel.vue'
 import GameField from '@/components/game/GameField.vue'
 import MiniMap from '@/components/game/MiniMap.vue'
 import SelectionPanel from '@/components/game/SelectionPanel.vue'
@@ -188,6 +190,8 @@ $minimap-width: 168px;
     width: 215px;
     max-width: calc(100vw - #{$gap * 2});
     padding: 8px;
+    max-height: calc(100vh - 170px);
+    overflow-y: auto;
   }
 
   &__header {

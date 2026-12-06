@@ -99,3 +99,35 @@ test('режимы победы различают здания, бойцов, �
   groups[0].resources.gold = 201
   assert.equal(getGameResult(entities,economy,groups).winnerGroupId,null)
 })
+
+import { createSnapshot, validateSnapshot, saveGame, loadGame, listSaves, removeGame } from './game-saves.js'
+import { addOrders, ORDER_TYPES } from './events.js'
+import { getNextEntityId } from './entities.js'
+test('сохранение восстанавливает активный маршрут, очередь, время и счетчики', () => {
+  const state = game.state()
+  let draft = newDraft(40)
+  draft = addObject(draft,'unit','fast','group1',{x:-5.5,y:-5.5})
+  draft = addObject(draft,'building','house','group2',{x:12,y:12})
+  game.mutations.LOAD_SCENARIO(state,draft)
+  const unitId = state.entities[0].id
+  let orders = addOrders([],1,[unitId],{type:ORDER_TYPES.MOVE,target:{x:0,y:-5}},false)
+  orders = addOrders(orders.events,orders.nextEventId,[unitId],{type:ORDER_TYPES.MOVE,target:{x:5,y:5}},true)
+  Object.assign(state,orders,{phase:'running',viewport:{width:800,height:600},visibility:{group1:{opened:{'0,0':true}}}})
+  game.mutations.TICK(state,.1)
+  const disk = storage()
+  saveGame(disk,1,state)
+  const saved = loadGame(disk,1), expected = JSON.parse(JSON.stringify(state.events)), pos = state.entities[0].x
+  game.mutations.TICK(state,.2)
+  game.mutations.RESTORE_GAME(state,saved)
+  assert.equal(state.phase,'paused'); assert.deepEqual(state.events,expected)
+  assert.equal(state.entities[0].x,pos); assert.equal(state.elapsedSeconds,.1)
+  assert.deepEqual(state.visibility,{group1:{opened:{'0,0':true}}})
+  assert.equal(state.viewport.width,800)
+  assert.ok(getNextEntityId() > Math.max(...state.entities.map(e => e.id)))
+  game.mutations.SET_PHASE(state,'running')
+  game.mutations.TICK(state,.1)
+  assert.ok(state.entities[0].x > pos)
+  assert.equal(listSaves(disk)[0].occupied,true)
+  removeGame(disk,1); assert.equal(listSaves(disk)[0].occupied,false)
+  assert.throws(() => validateSnapshot({...createSnapshot(state),version:999}))
+})

@@ -3,7 +3,7 @@
 
 import { cameraMatrix, createCamera, panCamera, screenToWorld, worldToScreen, zoomCamera } from '../game/camera.js'
 import { containsPoint, createSquareMap, validMapSize } from '../game/map.js'
-import { BUILDING_TYPES, canAttack, createBuilding, createUnit, isBuilding, isBuilt, isUnit, typeOf, UNIT_TYPES } from '../game/entities.js'
+import { BUILDING_TYPES, canAttack, createBuilding, createUnit, ensureNextEntityId, isBuilding, isBuilt, isUnit, typeOf, UNIT_TYPES } from '../game/entities.js'
 import { addOrders, ORDER_TYPES } from '../game/events.js'
 import { advanceFrame } from '../game/frame.js'
 import { createGroup } from '../game/groups.js'
@@ -13,6 +13,7 @@ import { canPlaceBuilding, shipyardDirection, snapToGrid } from '../game/placeme
 import { assignSlots, formationSlots, insideRect, toggleId, toRect } from '../game/selection.js'
 import { findSpawnPoint } from '../game/spawn.js'
 import { createScenarioBattle } from '../game/scenario-library.js'
+import { validateSnapshot } from '../game/game-saves.js'
 
 const MAP_SIZE = 120
 const byDepth = (a, b) => a.x + a.y - (b.x + b.y)
@@ -48,6 +49,7 @@ export const MUTATIONS = {
   SET_MAP_SIZE: 'SET_MAP_SIZE',
   LOAD_SCENARIO: 'LOAD_SCENARIO',
   SET_VICTORY: 'SET_VICTORY',
+  RESTORE_GAME: 'RESTORE_GAME',
   SET_ORDERS: 'SET_ORDERS',
   SET_PHASE: 'SET_PHASE',
   TICK: 'TICK',
@@ -173,6 +175,11 @@ export default {
         phase: PHASES.READY, winnerGroupId: null, winnerGroupIds: [], elapsedSeconds: 0, selectedIds: [],
         camera: createCamera(), placement: null, buildGroupId: battle.groups[0].id,
       })
+    },
+    [MUTATIONS.RESTORE_GAME]: (state, snapshot) => {
+      const restored = validateSnapshot(snapshot)
+      ensureNextEntityId(restored.nextEntityId)
+      Object.assign(state, restored.state) // сохраняем текущий viewport
     },
     [MUTATIONS.SET_VICTORY]: (state, settings) => {
       if (state.phase !== PHASES.READY) return

@@ -33,6 +33,12 @@ export const BUILDING_TYPES = {
 export const RESOURCE_NODES = Object.fromEntries(Object.entries({ wood: '#438a43', stone: '#9da5ac', ore: '#a46c49', gold: '#e7bc42' }).map(([type, color]) => [type, { name: RESOURCE_TYPES[type], color, size: 1, terrain: TERRAIN_TYPES.LAND, maxHp: 1 }]))
 
 let nextId = 1
+// После загрузки новые объекты не должны получить id существующих или уже выданных объектов.
+export const getNextEntityId = () => nextId
+export const ensureNextEntityId = value => {
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error('Некорректный счетчик объектов')
+  nextId = Math.max(nextId, value)
+}
 
 // hp используется общей симуляцией для проверки существования; запас хранится отдельно.
 export const createResource = (type, x, y, remaining = 40) => ({
