@@ -52,6 +52,7 @@
       <polygon :points="cube.roof" class="map-unit__body" />
       <polygon :points="cube.back" class="map-unit__back-mark" />
       <polygon :points="cube.arrow" class="map-unit__front-mark" />
+      <circle v-if="type.attackRange > 1" :cx="unit.x - type.size * .8" :cy="unit.y - type.size * .8" r=".13" fill="#f4d278" stroke="none" />
       <title>{{ type.name }}</title>
     </g>
   </g>
