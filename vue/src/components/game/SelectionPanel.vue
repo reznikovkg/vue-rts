@@ -83,7 +83,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useStore } from 'vuex'
-import { isBuilt, isResource, isUnit, typeOf, UNIT_TYPES } from '@/game/entities'
+import { canAttack, isBuilt, isResource, isUnit, typeOf, UNIT_TYPES } from '@/game/entities'
 import { PHASES } from '@/store/game'
 import { attackRangeOf } from '@/game/combat'
 
@@ -140,10 +140,8 @@ const orderStatus = computed(() => {
 const attackOptions = computed(() => {
   const units = selected.value.filter(isUnit)
   if (!units.length || finished.value) return []
-  const ownGroups = new Set(units.map((unit) => unit.groupId))
-  const aliveGroups = new Set(store.state.game.entities.map((item) => item.groupId))
   return store.state.game.groups
-    .filter((clan) => aliveGroups.has(clan.id) && !(ownGroups.size === 1 && ownGroups.has(clan.id)))
+    .filter((clan) => store.state.game.entities.some(target => target.groupId === clan.id && units.some(unit => canAttack(unit, target, store.state.game.relations))))
     .map((clan) => ({ id: clan.id, name: clan.name, style: { borderColor: clan.color, color: clan.color } }))
 })
 

@@ -7,6 +7,8 @@ import { BUILDING_TYPES, canAttack, createBuilding, createUnit, ensureNextEntity
 import { addOrders, ORDER_TYPES } from '../game/events.js'
 import { advanceFrame } from '../game/frame.js'
 import { createGroup } from '../game/groups.js'
+import { changeRelation } from '../game/diplomacy.js'
+import { RELATIONS } from '../game/relations.js'
 import { createBase, createBattle, DEFAULT_GROUP_COUNT, planAttacks } from '../game/scenarios.js'
 import { getGameResult, remainingGroups, DEFAULT_VICTORY, normalizeVictory } from '../game/result.js'
 import { canPlaceBuilding, shipyardDirection, snapToGrid } from '../game/placement.js'
@@ -58,6 +60,7 @@ export const MUTATIONS = {
   SET_PLACEMENT: 'SET_PLACEMENT',
   SET_BUILD_GROUP: 'SET_BUILD_GROUP',
   ADD_GROUP: 'ADD_GROUP',
+  CHANGE_RELATION: 'CHANGE_RELATION',
 }
 
 // Если была уничтожена последняя сущность предпоследней группы, игра окончена.
@@ -103,8 +106,8 @@ export default {
     placement: null,
     buildGroupId: 'group1',
     relations: {},
-    }
-  },
+    diplomacyMessage: '',
+  }),
   getters: {
     getMap: (state) => state.map,
     getUnits: (state) => state.entities.filter(isUnit).sort(byDepth),
@@ -173,6 +176,7 @@ export default {
         placement: null,
         buildGroupId: state.scenario?.groups[0]?.id ?? 'group1',
         relations: {},
+        diplomacyMessage: '',
       })
       state.statistics = createStatistics(state.groups)
     },
@@ -197,6 +201,12 @@ export default {
     },
     [MUTATIONS.SET_PHASE]: (state, phase) => {
       state.phase = phase
+    },
+    [MUTATIONS.CHANGE_RELATION]: (state, { requester, recipient, relation }) => {
+      if (state.phase === PHASES.FINISHED) return
+      const ok = changeRelation(state, requester, recipient, relation)
+      const name = state.groups.find(g => g.id === recipient)?.name ?? recipient
+      state.diplomacyMessage = !ok ? `${name}: союз отклонен` : relation === RELATIONS.ALLY ? `${name}: союз заключен` : `${name}: объявлена война`
     },
     [MUTATIONS.TICK]: (state, dt) => {
       if (state.phase !== PHASES.RUNNING || !Number.isFinite(dt) || dt <= 0) return
@@ -228,6 +238,9 @@ export default {
     },
   },
   actions: {
+    changeRelation: ({commit, state}, {recipient, relation}) => {
+      commit(MUTATIONS.CHANGE_RELATION, { requester: state.buildGroupId, recipient, relation })
+    },
     setViewport: ({ commit }, viewport) => {
       commit(MUTATIONS.SET_VIEWPORT, viewport)
     },
@@ -292,8 +305,7 @@ export default {
     attackSelected: ({ commit, state, getters }, { targetId, append = false }) => {
       if (state.phase === PHASES.FINISHED) return
       const enemy = state.entities.find((entity) => entity.id === targetId)
-      // Единственная проверка враждебности — разные идентификаторы групп.
-      const unitIds = getters.getSelected.filter((unit) => canAttack(unit, enemy)).map((unit) => unit.id)
+      const unitIds = getters.getSelected.filter((unit) => canAttack(unit, enemy, state.relations)).map((unit) => unit.id)
       if (unitIds.length) commit(MUTATIONS.ADD_ORDERS, { unitIds, order: { type: ORDER_TYPES.ATTACK, targetId }, append })
     },
     selfDestruct: ({ commit, state }, id) => {
@@ -314,10 +326,10 @@ export default {
     // выбранные бойцы идут на все объекты клана groupId, ближайшие первыми; старые приказы заменяются
     attackGroup: ({ commit, state, getters }, groupId) => {
       if (state.phase === PHASES.FINISHED) return
-      const units = getters.getSelected.filter((unit) => isUnit(unit) && unit.groupId !== groupId)
+      const units = getters.getSelected.filter((unit) => isUnit(unit) && state.entities.some(target => target.groupId === groupId && canAttack(unit, target, state.relations)))
       const targets = state.entities.filter((entity) => entity.groupId === groupId && entity.hp > 0)
       if (!units.length || !targets.length) return
-      const next = planAttacks(state.events, state.nextEventId, units, targets, false)
+      const next = planAttacks(state.events, state.nextEventId, units, targets, false, state.relations)
       commit(MUTATIONS.SET_ORDERS, { ...next, unitIds: units.map((unit) => unit.id) })
     },
     start: ({ commit, state }) => {
@@ -347,8 +359,8 @@ export default {
       const others = state.entities.filter(isUnit)
       commit(MUTATIONS.ADD_GROUP, group)
       base.forEach((entity) => commit(MUTATIONS.ADD_ENTITY, entity))
-      const joined = planAttacks(state.events, state.nextEventId, base.filter(isUnit), state.entities)
-      commit(MUTATIONS.SET_ORDERS, planAttacks(joined.events, joined.nextEventId, others, base))
+      const joined = planAttacks(state.events, state.nextEventId, base.filter(isUnit), state.entities, true, state.relations)
+      commit(MUTATIONS.SET_ORDERS, planAttacks(joined.events, joined.nextEventId, others, base, true, state.relations))
       commit(MUTATIONS.SET_BUILD_GROUP, group.id)
       dispatch('centerCamera', base[0])
     },

@@ -31,7 +31,7 @@ export const advanceBattle = (entities, dt, map, relations, onKill = () => {}) =
     }
 
     const enemy = byId.get(unit.attackTargetId)
-    if (!canAttack(unit, enemy)) {
+    if (!canAttack(unit, enemy, relations)) {
       unit.attackTargetId = null
       unit.attackCooldown = 0
       return

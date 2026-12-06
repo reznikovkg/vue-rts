@@ -192,7 +192,7 @@ const onRightClick = (e) => {
   const { camera, viewport, entities } = store.state.game
   const target = entityAtPoint(entities, screenToWorld(camera, viewport, point))
   const selected = store.getters['game/getSelected']
-  if (target && selected.some((unit) => canAttack(unit, target))) props.actions.attack({ targetId: target.id, append: e.shiftKey })
+  if (target && selected.some((unit) => canAttack(unit, target, store.state.game.relations))) props.actions.attack({ targetId: target.id, append: e.shiftKey })
   else props.actions.move({ point, append: e.shiftKey })
 }
 

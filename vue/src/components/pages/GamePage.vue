@@ -54,6 +54,7 @@
       <details class="scenario-balances"><summary>Балансы наций</summary>
         <div v-for="group in groups" :key="group.id">{{ group.name }}: Д {{ group.resources.wood }} · К {{ group.resources.stone }} · Р {{ group.resources.ore }} · З {{ group.resources.gold }}</div>
       </details>
+      <DiplomacyPanel />
     </div>
 
     <div v-if="finished" class="game-page__result">
@@ -86,6 +87,7 @@ import BuildPanel from '@/components/game/BuildPanel.vue'
 import VictorySettings from '@/components/game/VictorySettings.vue'
 import SaveLoadPanel from '@/components/game/SaveLoadPanel.vue'
 import StatisticsPanel from '@/components/game/StatisticsPanel.vue'
+import DiplomacyPanel from '@/components/game/DiplomacyPanel.vue'
 import GameField from '@/components/game/GameField.vue'
 import MiniMap from '@/components/game/MiniMap.vue'
 import SelectionPanel from '@/components/game/SelectionPanel.vue'

@@ -5,6 +5,7 @@
 import { TERRAIN_TYPES } from './map.js'
 import { RESOURCE_TYPES } from './economy.js'
 import { DIRECTIONS, directionOf } from './direction.js'
+import { areEnemies } from './relations.js'
 
 export const KINDS = { UNIT: 'unit', BUILDING: 'building', RESOURCE: 'resource' }
 
@@ -81,8 +82,8 @@ export const isBuilding = (entity) => entity.kind === KINDS.BUILDING
 export const isBuilt = (entity) => (entity.progress ?? 1) >= 1
 
 // атаковать можно только живого противника, будь то персонаж или здание
-export const canAttack = (unit, target) =>
-  !!unit && isUnit(unit) && unit.hp > 0 && !!target && !isResource(target) && target.hp > 0 && unit.groupId !== target.groupId
+export const canAttack = (unit, target, relations) =>
+  !!unit && isUnit(unit) && unit.hp > 0 && typeOf(unit).attack > 0 && !!target && !isResource(target) && target.hp > 0 && areEnemies(relations, unit.groupId, target.groupId)
 
 // сначала ищем фигуру под курсором, затем небольшой допуск вокруг нее
 const HIT_PADDING = 0.35
