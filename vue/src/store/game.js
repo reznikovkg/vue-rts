@@ -12,6 +12,7 @@ import { getGameResult, remainingGroups } from '../game/result.js'
 import { canPlaceBuilding, shipyardDirection, snapToGrid } from '../game/placement.js'
 import { assignSlots, formationSlots, insideRect, toggleId, toRect } from '../game/selection.js'
 import { findSpawnPoint } from '../game/spawn.js'
+import { createScenarioBattle } from '../game/scenario-library.js'
 
 const MAP_SIZE = 120
 const byDepth = (a, b) => a.x + a.y - (b.x + b.y)
@@ -45,6 +46,7 @@ export const MUTATIONS = {
   REMOVE_ENTITY: 'REMOVE_ENTITY',
   NEW_GAME: 'NEW_GAME',
   SET_MAP_SIZE: 'SET_MAP_SIZE',
+  LOAD_SCENARIO: 'LOAD_SCENARIO',
   SET_ORDERS: 'SET_ORDERS',
   SET_PHASE: 'SET_PHASE',
   TICK: 'TICK',
@@ -82,6 +84,7 @@ export default {
   state: () => ({
     map: createSquareMap(MAP_SIZE),
     ...createBattle(map), // кланы, все объекты карты и подготовленные очереди
+    scenario: null,
     phase: PHASES.READY,
     winnerGroupId: null,
     elapsedSeconds: 0,
@@ -146,17 +149,24 @@ export default {
       finishIfNeeded(state)
     },
     [MUTATIONS.SET_MAP_SIZE]: (state, size) => {
-      if (validMapSize(size)) state.map = createSquareMap(size)
+      if (validMapSize(size)) { state.map = createSquareMap(size); state.scenario = null }
     },
     [MUTATIONS.NEW_GAME]: (state, groupCount) => {
-      Object.assign(state, createBattle(state.map, groupCount), {
+      Object.assign(state, state.scenario ? createScenarioBattle(state.scenario) : createBattle(state.map, groupCount), {
         phase: PHASES.READY,
         winnerGroupId: null,
         elapsedSeconds: 0,
         selectedIds: [],
         camera: createCamera(),
         placement: null,
-        buildGroupId: 'group1',
+        buildGroupId: state.scenario?.groups[0]?.id ?? 'group1',
+      })
+    },
+    [MUTATIONS.LOAD_SCENARIO]: (state, draft) => {
+      const battle = createScenarioBattle(draft)
+      Object.assign(state, battle, {
+        phase: PHASES.READY, winnerGroupId: null, elapsedSeconds: 0, selectedIds: [],
+        camera: createCamera(), placement: null, buildGroupId: battle.groups[0].id,
       })
     },
     [MUTATIONS.SET_PHASE]: (state, phase) => {
@@ -264,6 +274,7 @@ export default {
       if (entity && isUnit(entity)) commit(MUTATIONS.REMOVE_ENTITY, id)
     },
     // новая партия; без числа - столько же кланов, сколько сейчас
+    loadScenario: ({ commit }, draft) => commit(MUTATIONS.LOAD_SCENARIO, draft),
     resizeMap: ({ commit }, size) => {
       if (!validMapSize(size)) return
       commit(MUTATIONS.SET_MAP_SIZE, size)

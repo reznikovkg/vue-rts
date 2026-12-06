@@ -21,6 +21,15 @@
         <button :disabled="draft.groups.length <= 2" @click="dropNation(group.id)">Удалить нацию</button>
       </div>
     </details>
+    <div class="editor-tools">
+      <label><input type="checkbox" :checked="draft.autoAttack === true" @change="update({...draft,autoAttack:$event.target.checked})" /> Автоматические приказы атаки при старте</label>
+      <label>Имя сценария <input v-model="scenarioName" /></label>
+      <button @click="save">Сохранить сценарий</button>
+      <select v-model="selectedScenario" aria-label="Сохраненные сценарии"><option value="">Выберите сценарий</option><option v-for="row in saved" :key="row.name" :value="row.name">{{ row.name }}</option></select>
+      <button :disabled="!selectedScenario" @click="load">Открыть</button>
+      <button :disabled="!selectedScenario" @click="removeSaved">Удалить сохранение</button>
+      <button @click="play">Запустить сценарий</button>
+    </div>
     <p>ЛКМ по клетке — применить инструмент. При удалении нажмите на объект. Колесом браузера можно прокручивать страницу.</p>
     <p role="status" class="editor-message">{{ message }}</p>
     <svg ref="board" :viewBox="viewBox" class="editor-board" @click="onBoard">
@@ -38,7 +47,9 @@
   </main>
 </template>
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { saveScenario, readScenarios, deleteScenario, validateScenario } from '@/game/scenario-library'
 import { useStore } from 'vuex'
 import { BUILDING_TYPES, UNIT_TYPES, RESOURCE_NODES } from '@/game/entities'
 import { validMapSize, terrainPath } from '@/game/map'
@@ -46,6 +57,21 @@ import { newDraft, draftMap, addObject, paintTerrain, removeObject, addNation, u
 const store = useStore(), draft = computed(() => store.state.editor.draft)
 const update = next => store.commit('editor/SET_DRAFT', next)
 const size = ref(draft.value.size), tool = ref('terrain'), terrain = ref('water'), unitType = ref('slow'), buildingType = ref('house'), groupId = ref('group1'), message = ref(''), board = ref(null)
+const router = useRouter(), scenarioName = ref(''), selectedScenario = ref(''), saved = ref([])
+const storageAction = fn => { try { fn(); message.value = 'Готово' } catch (error) { message.value = error.message } }
+onMounted(() => storageAction(() => { saved.value = readScenarios(window.localStorage) }))
+const save = () => storageAction(() => { saved.value = saveScenario(window.localStorage,scenarioName.value,draft.value); selectedScenario.value = scenarioName.value.trim() })
+const load = () => storageAction(() => {
+  const row = saved.value.find(r => r.name === selectedScenario.value)
+  const next = validateScenario(row.scenario)
+  update(next); size.value = next.size; groupId.value = next.groups[0].id; scenarioName.value = row.name
+})
+const removeSaved = () => { if (window.confirm('Удалить сценарий?')) storageAction(() => { saved.value = deleteScenario(window.localStorage,selectedScenario.value); selectedScenario.value = '' }) }
+const play = () => storageAction(() => {
+  if (!draft.value.objects.some(o => o.kind !== 'resource')) throw new Error('Добавьте персонажей или здания')
+  store.commit('game/LOAD_SCENARIO',draft.value)
+  router.push({name:'GAME'})
+})
 const resourceType = ref('wood'), remaining = ref(40)
 const resourceNames = { wood:'Дерево', stone:'Камень', ore:'Руда', gold:'Золото' }
 const setNation = (group,name,resources) => perform(() => updateNation(draft.value,group.id,name,resources))

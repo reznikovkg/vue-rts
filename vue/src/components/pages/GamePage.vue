@@ -8,6 +8,7 @@
         <div class="game-page__title">Битва кланов</div>
         <RouterLink class="game-page__exit" :to="{ name: $routes.INDEX }">Выход</RouterLink>
       </div>
+      <RouterLink class="game-page__exit" :to="{ name: $routes.EDITOR }">Редактор карты</RouterLink>
       <div class="game-page__controls">
         <button
           type="button"
@@ -48,6 +49,9 @@
           <span class="game-page__count">{{ row.units }} бойц. · {{ row.buildings }} зд.</span>
         </div>
       </div>
+      <details class="scenario-balances"><summary>Балансы наций</summary>
+        <div v-for="group in groups" :key="group.id">{{ group.name }}: Д {{ group.resources.wood }} · К {{ group.resources.stone }} · Р {{ group.resources.ore }} · З {{ group.resources.gold }}</div>
+      </details>
     </div>
 
     <div v-if="finished" class="game-page__result">

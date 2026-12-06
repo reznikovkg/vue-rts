@@ -55,3 +55,29 @@ test('редактор хранит независимые балансы и н�
   assert.equal(draft.groups[0].resources.gold,100)
   assert.equal(removeNation(draft,'group3').objects.length,1)
 })
+
+import { createScenarioBattle, saveScenario, readScenarios, deleteScenario, validateScenario } from './scenario-library.js'
+const storage = () => { const map = new Map(); return { getItem: key => map.get(key) ?? null, setItem: (key,value) => map.set(key,value), removeItem: key => map.delete(key) } }
+test('сценарий сохраняется, загружается и запускается с заданной расстановкой', () => {
+  let draft = newDraft(31)
+  draft = addObject(draft,'unit','slow','group1',{x:0.5,y:0.5})
+  draft = addObject(draft,'building','house','group2',{x:8,y:8})
+  draft = addObject(draft,'resource','gold',null,{x:-4.5,y:4.5},23)
+  const disk = storage()
+  saveScenario(disk,'Тест',draft)
+  const loaded = readScenarios(disk)[0].scenario
+  const battle = createScenarioBattle(loaded)
+  assert.equal(battle.map.bounds.maxX - battle.map.bounds.minX,31)
+  assert.equal(battle.entities.length,3)
+  assert.equal(battle.entities[2].remaining,23)
+  assert.equal(battle.events.length,0)
+  assert.equal(createScenarioBattle({...loaded,autoAttack:true}).events.length,1)
+  const state = game.state()
+  game.mutations.LOAD_SCENARIO(state,loaded)
+  state.entities[0].hp = 1
+  game.mutations.NEW_GAME(state,2)
+  assert.equal(state.entities[0].hp,120)
+  assert.equal(state.entities.length,3)
+  assert.throws(() => validateScenario({...loaded,size:2}))
+  assert.equal(deleteScenario(disk,'Тест').length,0)
+})
