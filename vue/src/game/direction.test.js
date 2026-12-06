@@ -18,3 +18,13 @@ test('attack faces the enemy', () => {
   advanceBattle([a,b],0.1)
   assert.equal(a.direction,'north')
 })
+
+import { unitLook } from './unit-look.js'
+import { shipPoints } from './entities.js'
+test('cube has distinct front markers for all directions and ship rotates', () => {
+  const unit = createUnit('slow',0,0)
+  const looks = DIRECTIONS.map(direction => unitLook({...unit,direction},0.8))
+  assert.equal(new Set(looks.map(look => look.arrow)).size,8)
+  assert.ok(looks.every(look => look.left && look.right && look.roof && look.back))
+  assert.notEqual(shipPoints(0,0,1,'east'),shipPoints(0,0,1,'west'))
+})

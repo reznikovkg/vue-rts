@@ -4,7 +4,7 @@
 
 import { TERRAIN_TYPES } from './map.js'
 import { RESOURCE_TYPES } from './economy.js'
-import { directionOf } from './direction.js'
+import { DIRECTIONS, directionOf } from './direction.js'
 
 export const KINDS = { UNIT: 'unit', BUILDING: 'building', RESOURCE: 'resource' }
 
@@ -63,9 +63,12 @@ export const createBuilding = (type, x, y, groupId = 'group1', direction = 'east
 })
 
 // корпус вписан в круг, который используется при проверке столкновений
-export const shipPoints = (x, y, size) => [
+export const shipPoints = (x, y, size, direction = 'east') => [
   [0.5, 0], [0.25, 0.3], [-0.35, 0.3], [-0.45, 0], [-0.35, -0.3], [0.25, -0.3],
-].map(([dx, dy]) => `${x + dx * size},${y + dy * size}`).join(' ')
+].map(([dx, dy]) => {
+  const angle = Math.max(0, DIRECTIONS.indexOf(direction)) * Math.PI / 4
+  return `${x + (dx * Math.cos(angle) - dy * Math.sin(angle)) * size},${y + (dx * Math.sin(angle) + dy * Math.cos(angle)) * size}`
+}).join(' ')
 
 export const typeOf = (entity) => (isResource(entity) ? RESOURCE_NODES : entity.kind === KINDS.UNIT ? UNIT_TYPES : BUILDING_TYPES)[entity.type]
 
