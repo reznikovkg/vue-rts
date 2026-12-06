@@ -41,3 +41,21 @@ test('ресурсы нейтральны, занимают место и не �
   assert.equal(canAttack(createUnit('fast', 0, 0), nodes[0]), false)
   assert.equal(getGameResult([worker, ...nodes]).winnerGroupId, worker.groupId)
 })
+
+import { isWarehouse, isBuilt } from './entities.js'
+import { worldToScreen } from './camera.js'
+test('склад строится для выбранного клана и готовится по кадрам', () => {
+  const { state, commit, dispatch } = setup()
+  state.events = []
+  dispatch('setBuildGroup', 'group2')
+  dispatch('startPlacement', 'warehouse')
+  dispatch('movePlacement', worldToScreen(state.camera, state.viewport, { x: 0, y: 0 }))
+  dispatch('placeBuilding')
+  const warehouse = state.entities.at(-1)
+  assert.ok(isWarehouse(warehouse))
+  assert.equal(warehouse.groupId, 'group2')
+  assert.equal(isBuilt(warehouse), false)
+  dispatch('start')
+  commit(MUTATIONS.TICK, 2)
+  assert.equal(isBuilt(state.entities.find(e => e.id === warehouse.id)), true)
+})

@@ -19,6 +19,7 @@
           <span v-if="!type.capacity">Атака: <strong>{{ type.attackSpeed }} уд/с</strong></span>
           <span v-if="type.capacity">Груз: <strong>{{ entity.cargo.amount }} / {{ type.capacity }}</strong></span>
         </template>
+        <span v-if="type.storage">Принимает все виды ресурсов своего клана</span>
         <span>Клетка: <strong>{{ cell }}</strong></span>
       </div>
 

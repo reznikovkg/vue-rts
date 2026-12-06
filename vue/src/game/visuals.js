@@ -119,6 +119,10 @@ const flagAt = (p, h) => {
 // вид каждого здания: material - из чего стены, top - высота самой верхней точки (для полоски здоровья)
 // draw(b, h) -> faces (по порядку, дальние первыми), flag, chimney - откуда идет дым
 const LOOKS = {
+  warehouse: {
+    material: 'wood', top: 1.2,
+    draw: (b, h) => ({ faces: [...walls(b, h), ...gable(b, h, 0.3)] }),
+  },
   // вышка: столб, площадка, будка с острой крышей
   tower: {
     material: 'wood',
