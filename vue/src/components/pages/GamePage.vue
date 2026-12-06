@@ -22,6 +22,7 @@
         <input v-model.number="mapSize" type="number" min="16" max="160" style="width: 70px" aria-label="Размер карты" />
         <button type="button" :disabled="!validMapSize(mapSize)" @click="resizeMap">Новая карта</button>
       </div>
+      <VictorySettings :value="store.state.game.victory" :disabled="phase !== PHASES.READY" @change="store.commit('game/SET_VICTORY',$event)" />
       <div class="game-page__info">
         {{ phaseLabel }} · {{ timeLabel }} <span class="game-page__shortcut">Пробел — пауза</span>
       </div>
@@ -58,9 +59,9 @@
       <div class="game-page__result-title">Игра окончена</div>
       <div v-if="winner" class="game-page__winner">
         <i class="game-page__dot" :style="winnerDotStyle"></i>
-        Победил {{ winner.name }}
+        Победитель: {{ winnerNames }}
       </div>
-      <div v-else class="game-page__winner">Ничья — все кланы уничтожены</div>
+      <div v-else class="game-page__winner">Ничья</div>
       <button
         type="button"
         class="game-page__primary"
@@ -80,6 +81,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import BuildPanel from '@/components/game/BuildPanel.vue'
+import VictorySettings from '@/components/game/VictorySettings.vue'
 import GameField from '@/components/game/GameField.vue'
 import MiniMap from '@/components/game/MiniMap.vue'
 import SelectionPanel from '@/components/game/SelectionPanel.vue'
@@ -112,6 +114,7 @@ const finished = computed(() => phase.value === PHASES.FINISHED)
 const groups = computed(() => store.state.game.groups)
 
 const winner = computed(() => groups.value.find((group) => group.id === store.state.game.winnerGroupId))
+const winnerNames = computed(() => store.state.game.winnerGroupIds.map(id => groups.value.find(g => g.id === id)?.name).filter(Boolean).join(', '))
 const winnerDotStyle = computed(() => ({ background: winner.value?.color }))
 
 // строка группы: сколько осталось бойцов и зданий, выбыла ли группа

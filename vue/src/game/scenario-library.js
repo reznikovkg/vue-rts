@@ -3,12 +3,13 @@ import { validMapSize, TERRAIN_TYPES } from './map.js'
 import { addObject, draftMap, instantiateObjects, newDraft, updateNation } from './editor.js'
 import { isUnit } from './entities.js'
 import { planAttacks } from './scenarios.js'
+import { normalizeVictory } from './result.js'
 
 export const SCENARIO_KEY = 'vue-rts-lab3-scenarios-v1'
 export const cloneJson = value => JSON.parse(JSON.stringify(value))
 export const validateScenario = data => {
   if (!data || !validMapSize(data.size) || !Array.isArray(data.groups) || data.groups.length < 2 || data.groups.length > 12 || !Array.isArray(data.objects) || data.objects.length > 2000) throw new Error('Некорректный сценарий')
-  let draft = { ...newDraft(data.size), groups: [], autoAttack: data.autoAttack === true }
+  let draft = { ...newDraft(data.size), groups: [], autoAttack: data.autoAttack === true, victory: normalizeVictory(data.victory) }
   const ids = new Set()
   for (const group of data.groups) {
     if (!/^group[1-9]\d*$/.test(group.id) || !Number.isSafeInteger(Number(group.id.slice(5))) || ids.has(group.id) || typeof group.name !== 'string' || !group.resources) throw new Error('Некорректная нация')
@@ -34,7 +35,7 @@ export const createScenarioBattle = data => {
   const scenario = validateScenario(data)
   const map = draftMap(scenario), entities = instantiateObjects(scenario)
   const orders = scenario.autoAttack ? planAttacks([],1,entities.filter(isUnit),entities) : { events: [], nextEventId: 1 }
-  return { scenario, map, entities, groups: cloneJson(scenario.groups), ...orders }
+  return { scenario, map, entities, groups: cloneJson(scenario.groups), victory: scenario.victory, ...orders }
 }
 export const readScenarios = storage => {
   const raw = storage.getItem(SCENARIO_KEY)

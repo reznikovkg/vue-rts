@@ -1,9 +1,10 @@
 import { createEmptySquareMap, containsPoint, TERRAIN_TYPES } from './map.js'
 import { createGroup, createGroups } from './groups.js'
+import { DEFAULT_VICTORY } from './result.js'
 import { BUILDING_TYPES, UNIT_TYPES, RESOURCE_NODES, createBuilding, createUnit, createResource } from './entities.js'
 import { canPlaceBuilding, canPlaceUnit, shipyardDirection, snapToGrid } from './placement.js'
 
-export const newDraft = (size = 40) => ({ size, terrain: {}, groups: createGroups(2), objects: [] })
+export const newDraft = (size = 40) => ({ size, terrain: {}, groups: createGroups(2), objects: [], victory: { ...DEFAULT_VICTORY } })
 export const draftMap = draft => createEmptySquareMap(draft.size, draft.terrain)
 const previewEntity = (object, id) => ({ ...object, id, hp: 1 })
 export const editorEntities = draft => draft.objects.map(previewEntity)

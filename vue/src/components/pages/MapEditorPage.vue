@@ -21,6 +21,7 @@
         <button :disabled="draft.groups.length <= 2" @click="dropNation(group.id)">Удалить нацию</button>
       </div>
     </details>
+    <VictorySettings :value="draft.victory" @change="update({...draft,victory:$event})" />
     <div class="editor-tools">
       <label><input type="checkbox" :checked="draft.autoAttack === true" @change="update({...draft,autoAttack:$event.target.checked})" /> Автоматические приказы атаки при старте</label>
       <label>Имя сценария <input v-model="scenarioName" /></label>
@@ -49,6 +50,7 @@
 <script setup>
 import { computed, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import VictorySettings from '@/components/game/VictorySettings.vue'
 import { saveScenario, readScenarios, deleteScenario, validateScenario } from '@/game/scenario-library'
 import { useStore } from 'vuex'
 import { BUILDING_TYPES, UNIT_TYPES, RESOURCE_NODES } from '@/game/entities'

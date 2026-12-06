@@ -81,3 +81,21 @@ test('сценарий сохраняется, загружается и зап�
   assert.throws(() => validateScenario({...loaded,size:2}))
   assert.equal(deleteScenario(disk,'Тест').length,0)
 })
+
+import { createUnit, createBuilding } from './entities.js'
+import { VICTORY_MODES } from './result.js'
+test('режимы победы различают здания, бойцов, золото и союзников', () => {
+  const entities = [createUnit('slow',0,0,'group1'),createBuilding('house',8,8,'group2')]
+  const units = {mode:VICTORY_MODES.UNITS,goldTarget:200}
+  const destruction = {...units,mode:VICTORY_MODES.DESTRUCTION}
+  const economy = {...units,mode:VICTORY_MODES.ECONOMY}
+  assert.equal(getGameResult(entities,units).winnerGroupId,'group1')
+  assert.equal(getGameResult(entities,destruction).finished,false)
+  assert.deepEqual(getGameResult(entities,destruction,[],{'["group1","group2"]':'ally'}).winnerGroupIds,['group1','group2'])
+  const groups = newDraft().groups
+  assert.equal(getGameResult(entities,economy,groups).finished,false)
+  groups[1].resources.gold = 201
+  assert.equal(getGameResult(entities,economy,groups).winnerGroupId,'group2')
+  groups[0].resources.gold = 201
+  assert.equal(getGameResult(entities,economy,groups).winnerGroupId,null)
+})

@@ -8,7 +8,7 @@ import { addOrders, ORDER_TYPES } from '../game/events.js'
 import { advanceFrame } from '../game/frame.js'
 import { createGroup } from '../game/groups.js'
 import { createBase, createBattle, DEFAULT_GROUP_COUNT, planAttacks } from '../game/scenarios.js'
-import { getGameResult, remainingGroups } from '../game/result.js'
+import { getGameResult, remainingGroups, DEFAULT_VICTORY, normalizeVictory } from '../game/result.js'
 import { canPlaceBuilding, shipyardDirection, snapToGrid } from '../game/placement.js'
 import { assignSlots, formationSlots, insideRect, toggleId, toRect } from '../game/selection.js'
 import { findSpawnPoint } from '../game/spawn.js'
@@ -47,6 +47,7 @@ export const MUTATIONS = {
   NEW_GAME: 'NEW_GAME',
   SET_MAP_SIZE: 'SET_MAP_SIZE',
   LOAD_SCENARIO: 'LOAD_SCENARIO',
+  SET_VICTORY: 'SET_VICTORY',
   SET_ORDERS: 'SET_ORDERS',
   SET_PHASE: 'SET_PHASE',
   TICK: 'TICK',
@@ -58,10 +59,11 @@ export const MUTATIONS = {
 
 // Если была уничтожена последняя сущность предпоследней группы, игра окончена.
 const finishIfNeeded = (state) => {
-  const result = getGameResult(state.entities)
+  const result = getGameResult(state.entities, state.victory, state.groups, state.relations)
   if (!result.finished) return
   state.phase = PHASES.FINISHED
   state.winnerGroupId = result.winnerGroupId
+  state.winnerGroupIds = result.winnerGroupIds ?? (result.winnerGroupId ? [result.winnerGroupId] : [])
   state.events = []
   state.placement = null
 }
@@ -85,6 +87,8 @@ export default {
     map: createSquareMap(MAP_SIZE),
     ...createBattle(map), // кланы, все объекты карты и подготовленные очереди
     scenario: null,
+    victory: { ...DEFAULT_VICTORY },
+    winnerGroupIds: [],
     phase: PHASES.READY,
     winnerGroupId: null,
     elapsedSeconds: 0,
@@ -149,12 +153,13 @@ export default {
       finishIfNeeded(state)
     },
     [MUTATIONS.SET_MAP_SIZE]: (state, size) => {
-      if (validMapSize(size)) { state.map = createSquareMap(size); state.scenario = null }
+      if (validMapSize(size)) { state.map = createSquareMap(size); state.scenario = null; state.victory = { ...DEFAULT_VICTORY } }
     },
     [MUTATIONS.NEW_GAME]: (state, groupCount) => {
       Object.assign(state, state.scenario ? createScenarioBattle(state.scenario) : createBattle(state.map, groupCount), {
         phase: PHASES.READY,
         winnerGroupId: null,
+        winnerGroupIds: [],
         elapsedSeconds: 0,
         selectedIds: [],
         camera: createCamera(),
@@ -165,9 +170,14 @@ export default {
     [MUTATIONS.LOAD_SCENARIO]: (state, draft) => {
       const battle = createScenarioBattle(draft)
       Object.assign(state, battle, {
-        phase: PHASES.READY, winnerGroupId: null, elapsedSeconds: 0, selectedIds: [],
+        phase: PHASES.READY, winnerGroupId: null, winnerGroupIds: [], elapsedSeconds: 0, selectedIds: [],
         camera: createCamera(), placement: null, buildGroupId: battle.groups[0].id,
       })
+    },
+    [MUTATIONS.SET_VICTORY]: (state, settings) => {
+      if (state.phase !== PHASES.READY) return
+      state.victory = normalizeVictory(settings)
+      if (state.scenario) state.scenario = { ...state.scenario, victory: state.victory }
     },
     [MUTATIONS.SET_PHASE]: (state, phase) => {
       state.phase = phase
