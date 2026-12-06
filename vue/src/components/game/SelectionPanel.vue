@@ -15,6 +15,7 @@
         <span v-else>Здоровье: <strong>{{ entity.hp }} / {{ type.maxHp }}</strong></span>
         <template v-if="entityIsUnit">
           <span>Сила: <strong>{{ type.attack }}</strong></span>
+          <span>Направление: <strong>{{ directionLabel }}</strong></span>
           <span>Ходьба: <strong>{{ type.speed }} кл/с</strong></span>
           <span>Атака: <strong>{{ type.attackSpeed }} уд/с</strong></span>
         </template>
@@ -96,6 +97,7 @@ const emptySelection = computed(() => !selected.value.length)
 const multiple = computed(() => selected.value.length > 1)
 const entity = computed(() => selected.value[0] ?? null)
 const entityIsResource = computed(() => isResource(entity.value))
+const directionLabel = computed(() => ({ east: 'В', southEast: 'ЮВ', south: 'Ю', southWest: 'ЮЗ', west: 'З', northWest: 'СЗ', north: 'С', northEast: 'СВ' })[entity.value?.direction] ?? 'Ю')
 const entityIsUnit = computed(() => !!entity.value && isUnit(entity.value))
 const type = computed(() => entity.value && typeOf(entity.value))
 const group = computed(() => entity.value && store.getters['game/getGroup'](entity.value.groupId))

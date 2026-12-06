@@ -4,6 +4,7 @@
 
 import { TERRAIN_TYPES } from './map.js'
 import { RESOURCE_TYPES } from './economy.js'
+import { directionOf } from './direction.js'
 
 export const KINDS = { UNIT: 'unit', BUILDING: 'building', RESOURCE: 'resource' }
 
@@ -50,6 +51,7 @@ export const isResource = (entity) => entity?.kind === KINDS.RESOURCE
 export const createUnit = (type, x, y, groupId = 'group1') => ({
   id: nextId++, kind: KINDS.UNIT, type, groupId, x, y,
   hp: UNIT_TYPES[type].maxHp,
+  direction: 'south',
   target: null, path: [], repathDelay: 0,
   attackTargetId: null, // id цели для атаки
   attackCooldown: 0, // секунды до следующего удара
@@ -112,7 +114,7 @@ export const createStartEntities = () => [
 // шаг к цели за dt секунд: путь = скорость * dt, поэтому скорость не зависит от fps
 // возвращает новые координаты, цель и остаток пути (цель null - дошел до конца)
 export const stepToTarget = (unit, dt) => {
-  const next = { x: unit.x, y: unit.y, target: unit.target, path: unit.path } // начинаем с текущего положения
+  const next = { x: unit.x, y: unit.y, target: unit.target, path: unit.path, direction: unit.direction ?? 'south' } // начинаем с текущего положения
   if (!unit.target) return next
 
   const dx = unit.target.x - unit.x
@@ -132,5 +134,6 @@ export const stepToTarget = (unit, dt) => {
     next.y += (dy / dist) * step
   }
 
+  next.direction = directionOf(next.x - unit.x, next.y - unit.y, next.direction)
   return next
 }
