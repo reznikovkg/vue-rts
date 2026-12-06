@@ -37,3 +37,21 @@ test('редактор размещает объекты, проверяет с�
   assert.equal(instantiateObjects(draft).length,2)
   assert.equal(removeObject(draft,0).objects.length,1)
 })
+
+import { addNation, updateNation, removeNation } from './editor.js'
+import { isResource, canAttack } from './entities.js'
+import { getGameResult } from './result.js'
+test('редактор хранит независимые балансы и нейтральные ресурсы', () => {
+  let draft = addNation(newDraft(40))
+  draft = updateNation(draft,'group3','Новая нация',{wood:5,stone:0,ore:20,gold:30})
+  draft = addObject(draft,'resource','gold',null,{x:2.5,y:2.5},17)
+  draft = addObject(draft,'unit','slow','group3',{x:6.5,y:6.5})
+  assert.throws(() => addObject(draft,'unit','slow','group2',{x:2.5,y:2.5}))
+  const [node,unit] = instantiateObjects(draft)
+  assert.ok(isResource(node)); assert.equal(node.remaining,17)
+  assert.equal(canAttack(unit,node),false)
+  assert.equal(getGameResult([node,unit]).winnerGroupId,'group3')
+  assert.equal(draft.groups[2].resources.gold,30)
+  assert.equal(draft.groups[0].resources.gold,100)
+  assert.equal(removeNation(draft,'group3').objects.length,1)
+})

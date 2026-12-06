@@ -4,13 +4,23 @@
     <div class="editor-tools">
       <label>Размер N: <input v-model.number="size" type="number" min="16" max="160" /></label>
       <button :disabled="!validMapSize(size)" @click="reset">Создать чистую карту</button>
-      <label>Инструмент: <select v-model="tool"><option value="terrain">Местность</option><option value="unit">Персонаж</option><option value="building">Здание</option><option value="erase">Удаление объекта</option></select></label>
+      <label>Инструмент: <select v-model="tool"><option value="terrain">Местность</option><option value="unit">Персонаж</option><option value="building">Здание</option><option value="resource">Ресурс</option><option value="erase">Удаление объекта</option></select></label>
       <select v-if="tool === 'terrain'" v-model="terrain" aria-label="Тип местности"><option v-for="(label,key) in terrainLabels" :key="key" :value="key">{{ label }}</option></select>
       <select v-if="tool === 'unit'" v-model="unitType" aria-label="Тип персонажа"><option v-for="(type,key) in UNIT_TYPES" :key="key" :value="key">{{ type.name }}</option></select>
       <select v-if="tool === 'building'" v-model="buildingType" aria-label="Тип здания"><option v-for="(type,key) in BUILDING_TYPES" :key="key" :value="key">{{ type.name }}</option></select>
       <select v-if="tool === 'unit' || tool === 'building'" v-model="groupId" aria-label="Клан"><option v-for="group in draft.groups" :key="group.id" :value="group.id">{{ group.name }}</option></select>
+      <template v-if="tool === 'resource'"><select v-model="resourceType"><option v-for="(type,key) in RESOURCE_NODES" :key="key" :value="key">{{ type.name }}</option></select><label>Запас: <input v-model.number="remaining" type="number" min="1" /></label></template>
       <span>{{ draft.size }} × {{ draft.size }}; объектов: {{ draft.objects.length }}</span>
     </div>
+    <details><summary>Нации и стартовые ресурсы</summary>
+      <button @click="perform(() => addNation(draft))">+ Нация</button>
+      <div v-for="group in draft.groups" :key="group.id" class="editor-tools">
+        <i :style="{ background: group.color, width:'15px', height:'15px' }"></i>
+        <input :value="group.name" aria-label="Имя нации" @change="setNation(group,$event.target.value,group.resources)" />
+        <label v-for="(label,key) in resourceNames" :key="key">{{ label }} <input type="number" min="0" :value="group.resources[key]" @change="setNation(group,group.name,{...group.resources,[key]:Number($event.target.value)})" /></label>
+        <button :disabled="draft.groups.length <= 2" @click="dropNation(group.id)">Удалить нацию</button>
+      </div>
+    </details>
     <p>ЛКМ по клетке — применить инструмент. При удалении нажмите на объект. Колесом браузера можно прокручивать страницу.</p>
     <p role="status" class="editor-message">{{ message }}</p>
     <svg ref="board" :viewBox="viewBox" class="editor-board" @click="onBoard">
@@ -30,20 +40,24 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useStore } from 'vuex'
-import { BUILDING_TYPES, UNIT_TYPES } from '@/game/entities'
+import { BUILDING_TYPES, UNIT_TYPES, RESOURCE_NODES } from '@/game/entities'
 import { validMapSize, terrainPath } from '@/game/map'
-import { newDraft, draftMap, addObject, paintTerrain, removeObject } from '@/game/editor'
+import { newDraft, draftMap, addObject, paintTerrain, removeObject, addNation, updateNation, removeNation } from '@/game/editor'
 const store = useStore(), draft = computed(() => store.state.editor.draft)
 const update = next => store.commit('editor/SET_DRAFT', next)
 const size = ref(draft.value.size), tool = ref('terrain'), terrain = ref('water'), unitType = ref('slow'), buildingType = ref('house'), groupId = ref('group1'), message = ref(''), board = ref(null)
+const resourceType = ref('wood'), remaining = ref(40)
+const resourceNames = { wood:'Дерево', stone:'Камень', ore:'Руда', gold:'Золото' }
+const setNation = (group,name,resources) => perform(() => updateNation(draft.value,group.id,name,resources))
+const dropNation = id => { if (window.confirm('Удалить нацию и все ее объекты?')) { perform(() => removeNation(draft.value,id)); groupId.value = draft.value.groups[0].id } }
 const terrainLabels = { land: 'Суша', water: 'Вода', forest: 'Лес', mountain: 'Горы' }
 const terrainColors = { water: '#387d9c', forest: '#294e33', mountain: '#777' }
 const map = computed(() => draftMap(draft.value)), min = computed(() => map.value.bounds.minX)
 const viewBox = computed(() => `${min.value} ${min.value} ${draft.value.size} ${draft.value.size}`)
-const objectSize = o => (o.kind === 'building' ? BUILDING_TYPES : UNIT_TYPES)[o.type].size
-const objectColor = o => draft.value.groups.find(g => g.id === o.groupId)?.color ?? '#aaa'
+const objectSize = o => (o.kind === 'resource' ? RESOURCE_NODES : o.kind === 'building' ? BUILDING_TYPES : UNIT_TYPES)[o.type].size
+const objectColor = o => o.kind === 'resource' ? RESOURCE_NODES[o.type].color : draft.value.groups.find(g => g.id === o.groupId)?.color ?? '#aaa'
 const perform = fn => { try { update(fn()); message.value = 'Готово' } catch (error) { message.value = error.message } }
-const reset = () => { if (window.confirm('Очистить редактор?')) perform(() => newDraft(size.value)) }
+const reset = () => { if (window.confirm('Очистить редактор?')) { perform(() => newDraft(size.value)); groupId.value = draft.value.groups[0].id } }
 const erase = index => perform(() => removeObject(draft.value,index))
 const onObject = (event,index) => { if (tool.value === 'erase') { event.stopPropagation(); erase(index) } }
 const onBoard = event => {
@@ -51,7 +65,7 @@ const onBoard = event => {
   const point = p.matrixTransform(board.value.getScreenCTM().inverse())
   const cell = { x: Math.floor(point.x)+.5, y: Math.floor(point.y)+.5 }
   if (tool.value === 'terrain') perform(() => paintTerrain(draft.value,cell,terrain.value))
-  else if (tool.value !== 'erase') perform(() => addObject(draft.value,tool.value,tool.value === 'unit' ? unitType.value : buildingType.value,groupId.value,cell))
+  else if (tool.value !== 'erase') perform(() => addObject(draft.value,tool.value,tool.value === 'resource' ? resourceType.value : tool.value === 'unit' ? unitType.value : buildingType.value,groupId.value,cell,remaining.value))
 }
 </script>
 <style scoped>

@@ -29,7 +29,7 @@
 import { computed, ref } from 'vue'
 import { useStore } from 'vuex'
 import { screenToWorld } from '@/game/camera'
-import { typeOf } from '@/game/entities'
+import { isResource, typeOf } from '@/game/entities'
 import { TERRAIN_TYPES, terrainPath } from '@/game/map'
 import { toBox } from '@/game/placement'
 import { rectOf, toPoints } from '@/game/visuals'
@@ -55,7 +55,7 @@ const mountain = computed(() => terrainPath(map.value, TERRAIN_TYPES.MOUNTAIN))
 const dots = computed(() => store.state.game.entities.map((entity) => ({
   id: entity.id,
   rect: rectOf(toBox(entity.x, entity.y, Math.max(typeOf(entity).size, MIN_DOT))),
-  color: store.getters['game/getGroup'](entity.groupId)?.color ?? '#999999',
+  color: isResource(entity) ? typeOf(entity).color : store.getters['game/getGroup'](entity.groupId)?.color ?? '#999999',
 })))
 
 // углы экрана, переведенные в координаты мира
