@@ -3,12 +3,12 @@
 
 import { cameraMatrix, createCamera, panCamera, screenToWorld, worldToScreen, zoomCamera } from '../game/camera.js'
 import { containsPoint, createSquareMap } from '../game/map.js'
-import { BUILDING_TYPES, canAttack, createBuilding, createUnit, isBuilding, isBuilt, isResource, isUnit, isWorker, typeOf, UNIT_TYPES } from '../game/entities.js'
+import { BUILDING_TYPES, canAttack, createBuilding, createUnit, isBuilding, isBuilt, isMarket, isResource, isUnit, isWorker, typeOf, UNIT_TYPES } from '../game/entities.js'
 import { addOrders, ORDER_TYPES } from '../game/events.js'
 import { advanceFrame } from '../game/frame.js'
 import { canDeliverTo } from '../game/gathering.js'
 import { createGroup } from '../game/groups.js'
-import { BUILDING_COSTS, UNIT_COSTS, canAfford, changeResources, costDelta } from '../game/economy.js'
+import { BUILDING_COSTS, UNIT_COSTS, canAfford, changeResources, costDelta, exchangeResources } from '../game/economy.js'
 import { createBase, createBattle, DEFAULT_GROUP_COUNT, planAttacks } from '../game/scenarios.js'
 import { getGameResult, remainingGroups } from '../game/result.js'
 import { canPlaceBuilding, shipyardDirection, snapToGrid } from '../game/placement.js'
@@ -54,6 +54,7 @@ export const MUTATIONS = {
   SET_BUILD_GROUP: 'SET_BUILD_GROUP',
   ADD_GROUP: 'ADD_GROUP',
   CHANGE_RESOURCES: 'CHANGE_RESOURCES',
+  EXCHANGE_RESOURCES: 'EXCHANGE_RESOURCES',
 }
 
 // Если была уничтожена последняя сущность предпоследней группы, игра окончена.
@@ -205,6 +206,14 @@ export default {
       const resources = changeResources(group.resources, delta)
       if (resources) group.resources = resources
     },
+    [MUTATIONS.EXCHANGE_RESOURCES]: (state, { id, from, to, amount }) => {
+      if (state.phase === PHASES.FINISHED) return
+      const market = state.entities.find(e => e.id === id && isMarket(e) && isBuilt(e) && e.hp > 0)
+      if (!market) return
+      const group = state.groups.find(g => g.id === market.groupId)
+      const resources = group && exchangeResources(group.resources, from, to, amount)
+      if (resources) group.resources = resources
+    },
     [MUTATIONS.ADD_GROUP]: (state, group) => {
       state.groups = [...state.groups, group]
     },
@@ -270,6 +279,9 @@ export default {
           }
         })
       })
+    },
+    exchangeResources: ({ commit }, options) => {
+      commit(MUTATIONS.EXCHANGE_RESOURCES, options)
     },
     deliverSelected: ({ commit, state, getters }, { targetId, append = false }) => {
       if (state.phase === PHASES.FINISHED) return

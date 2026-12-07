@@ -23,6 +23,7 @@ export const UNIT_TYPES = {
 // новым зданиям пока задано базовое здоровье дома
 // height - высота стен в клетках (для объемной картинки), buildTime - секунды стройки
 export const BUILDING_TYPES = {
+  market: { name: 'Рынок', maxHp: 180, size: 2, height: 1.1, buildTime: 3, color: '#b58c52', market: true },
   warehouse: { name: 'Склад', maxHp: 200, size: 2, height: 0.9, buildTime: 2, color: '#92734a', storage: true },
   tower: { name: 'Вышка', maxHp: 160, size: 1, height: 2.2, buildTime: 2, color: '#6f7d5c' },
   house: { name: 'Хижина', maxHp: 160, size: 2, height: 1, buildTime: 2, color: '#8a6d4b', spawns: 'worker' },
@@ -69,6 +70,8 @@ export const isUnit = (entity) => entity.kind === KINDS.UNIT
 export const isBuilding = (entity) => entity.kind === KINDS.BUILDING
 
 // здание достроено: у стартовых зданий progress нет, они готовы сразу
+export const isMarket = (entity) => !!entity && isBuilding(entity) && !!BUILDING_TYPES[entity.type].market
+
 export const isWarehouse = (entity) => !!entity && isBuilding(entity) && !!BUILDING_TYPES[entity.type].storage
 
 export const isBuilt = (entity) => (entity.progress ?? 1) >= 1

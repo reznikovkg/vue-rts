@@ -48,6 +48,8 @@
         </div>
       </template>
 
+      <MarketPanel v-if="type.market && !constructing" :key="entity.id" :market="entity" />
+
       <div v-if="entityIsUnit" class="selection-panel__actions">
         <span>{{ orderStatus }} · Команд: {{ orders.length }}</span>
         <button
@@ -83,6 +85,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useStore } from 'vuex'
+import MarketPanel from './MarketPanel.vue'
 import { isBuilt, isResource, isUnit, isWorker, typeOf, UNIT_TYPES } from '@/game/entities'
 import { PHASES } from '@/store/game'
 import { RESOURCE_TYPES as resourceLabels, UNIT_COSTS, canAfford, formatCost } from '@/game/economy'

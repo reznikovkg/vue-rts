@@ -191,3 +191,26 @@ test('найм списывает ресурсы за каждого созда�
   dispatch('spawnUnits', { id: house.id, type: 'fast' })
   assert.equal(state.entities.length, before + 2)
 })
+
+
+import { exchangeResources, exchangeReceived } from './economy.js'
+test('рынок меняет ресурсы с комиссией, не затрагивает другие кланы', () => {
+  const { state, dispatch } = setup()
+  const market = createBuilding('market', 0, 0, 'group2')
+  state.entities.push(market)
+  dispatch('exchangeResources', { id: market.id, from: 'wood', to: 'gold', amount: 10 })
+  assert.equal(state.groups[1].resources.wood, 90)
+  assert.equal(state.groups[1].resources.gold, 108)
+  assert.equal(state.groups[0].resources.wood, 100)
+  assert.equal(exchangeReceived(3), 2)
+  const before = JSON.stringify(state.groups)
+  for (const [from, to, amount] of [['wood','wood',10], ['wood','gold',91], ['stone','gold',1], ['stone','gold',-2], ['stone','gold',2.5], ['unknown','gold',5]]) {
+    dispatch('exchangeResources', { id: market.id, from, to, amount })
+  }
+  market.progress = 0
+  dispatch('exchangeResources', { id: market.id, from: 'wood', to: 'gold', amount: 10 })
+  market.progress = 1
+  state.phase = PHASES.FINISHED
+  dispatch('exchangeResources', { id: market.id, from: 'wood', to: 'gold', amount: 10 })
+  assert.equal(JSON.stringify(state.groups), before)
+})
