@@ -152,3 +152,42 @@ test('отмена добычи сохраняет груз, ручная дос
   assert.equal(state.groups[0].resources.wood, 102)
   assert.equal(get(worker.id).cargo.amount, 0)
 })
+
+
+import { BUILDING_COSTS, UNIT_COSTS } from './economy.js'
+test('стройка списывает ресурсы выбранного клана только за успешное размещение', () => {
+  const { state, dispatch } = setup()
+  dispatch('setBuildGroup', 'group2')
+  dispatch('startPlacement', 'warehouse')
+  const before = state.entities.length
+  const castle = state.entities.find(e => e.type === 'castle')
+  dispatch('movePlacement', worldToScreen(state.camera, state.viewport, castle))
+  dispatch('placeBuilding')
+  assert.equal(state.entities.length, before)
+  assert.equal(state.groups[1].resources.wood, 100)
+  dispatch('movePlacement', worldToScreen(state.camera, state.viewport, { x: 0, y: 0 }))
+  dispatch('placeBuilding', { keep: true })
+  assert.equal(state.entities.length, before + 1)
+  assert.equal(state.groups[1].resources.wood, 100 - BUILDING_COSTS.warehouse.wood)
+  assert.equal(state.groups[0].resources.wood, 100)
+  state.groups[1].resources.wood = 0
+  dispatch('movePlacement', worldToScreen(state.camera, state.viewport, { x: -5, y: 0 }))
+  dispatch('placeBuilding')
+  assert.equal(state.entities.length, before + 1)
+})
+
+test('найм списывает ресурсы за каждого созданного персонажа, не за отказ', () => {
+  const { state, dispatch } = setup()
+  const house = state.entities.find(e => e.type === 'house' && e.groupId === 'group2')
+  const before = state.entities.length
+  dispatch('spawnUnits', { id: house.id, type: 'worker', count: 2 })
+  assert.equal(state.entities.length, before + 2)
+  assert.equal(state.groups[1].resources.gold, 100 - 2 * UNIT_COSTS.worker.gold)
+  assert.equal(state.groups[0].resources.gold, 100)
+  state.groups[1].resources.gold = 4
+  dispatch('spawnUnits', { id: house.id, type: 'worker' })
+  assert.equal(state.entities.length, before + 2)
+  assert.equal(state.groups[1].resources.gold, 4)
+  dispatch('spawnUnits', { id: house.id, type: 'fast' })
+  assert.equal(state.entities.length, before + 2)
+})

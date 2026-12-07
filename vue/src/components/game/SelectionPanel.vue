@@ -36,13 +36,13 @@
           :key="spawn.type"
           class="selection-panel__actions"
         >
-          <span>Создать: {{ spawn.name }}</span>
+          <span>Создать: {{ spawn.name }} ({{ spawn.cost }})</span>
           <button
             v-for="count in SPAWN_COUNTS"
             :key="count"
             type="button"
             class="selection-panel__spawn"
-            :disabled="finished"
+            :disabled="finished || !canSpawn(spawn.type, count)"
             @click="onSpawn(spawn.type, count)"
           >×{{ count }}</button>
         </div>
@@ -85,7 +85,7 @@ import { computed } from 'vue'
 import { useStore } from 'vuex'
 import { isBuilt, isResource, isUnit, isWorker, typeOf, UNIT_TYPES } from '@/game/entities'
 import { PHASES } from '@/store/game'
-import { RESOURCE_TYPES as resourceLabels } from '@/game/economy'
+import { RESOURCE_TYPES as resourceLabels, UNIT_COSTS, canAfford, formatCost } from '@/game/economy'
 
 const SPAWN_COUNTS = [1, 5, 10]
 
@@ -122,7 +122,7 @@ const selectedSummary = computed(() => {
 const spawnOptions = computed(() => {
   const spawns = type.value?.spawns
   const types = Array.isArray(spawns) ? spawns : spawns ? [spawns] : []
-  return types.map((spawnType) => ({ type: spawnType, name: UNIT_TYPES[spawnType].name }))
+  return types.map((spawnType) => ({ type: spawnType, name: UNIT_TYPES[spawnType].name, cost: formatCost(UNIT_COSTS[spawnType]) }))
 })
 
 // выбрано недостроенное здание
@@ -149,6 +149,7 @@ const attackOptions = computed(() => {
 })
 
 const onAttackGroup = (groupId) => props.actions.attackGroup(groupId)
+const canSpawn = (spawnType, count) => canAfford(group.value?.resources, UNIT_COSTS[spawnType], count)
 const onSpawn = (spawnType, count) => props.actions.spawn({ id: entity.value.id, count, type: spawnType })
 const onSelfDestruct = () => props.actions.selfDestruct(entity.value.id)
 </script>

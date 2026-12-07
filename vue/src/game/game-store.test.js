@@ -186,20 +186,13 @@ test('здания строятся для выбранной группы, пе
   }
 })
 
-test('прямое размещение корабля сохраняет группу и не создает здание', () => {
+test('корабль нельзя разместить напрямую, он создается только верфью', () => {
   const { state, dispatch } = createTestStore()
-  dispatch('setBuildGroup', 'group2')
+  const before = JSON.stringify(state.entities)
   dispatch('startPlacement', 'largeShip')
-  dispatch('movePlacement', worldToScreen(state.camera, state.viewport, { x: 20, y: 0 }))
-  dispatch('placeBuilding', { keep: true })
-  const unit = state.entities.at(-1)
-  assert.ok(isUnit(unit))
-  assert.equal(unit.groupId, 'group2')
-  assert.equal(unit.hp, UNIT_TYPES.largeShip.maxHp)
-  assert.equal(state.placement.type, 'largeShip')
-  dispatch('newGame', 3)
   assert.equal(state.placement, null)
-  assert.equal(state.buildGroupId, 'group1')
+  dispatch('placeBuilding')
+  assert.equal(JSON.stringify(state.entities), before)
 })
 
 test('выделенная группа исполняет очереди строем без наложения персонажей', () => {

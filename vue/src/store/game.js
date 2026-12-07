@@ -8,7 +8,7 @@ import { addOrders, ORDER_TYPES } from '../game/events.js'
 import { advanceFrame } from '../game/frame.js'
 import { canDeliverTo } from '../game/gathering.js'
 import { createGroup } from '../game/groups.js'
-import { changeResources } from '../game/economy.js'
+import { BUILDING_COSTS, UNIT_COSTS, canAfford, changeResources, costDelta } from '../game/economy.js'
 import { createBase, createBattle, DEFAULT_GROUP_COUNT, planAttacks } from '../game/scenarios.js'
 import { getGameResult, remainingGroups } from '../game/result.js'
 import { canPlaceBuilding, shipyardDirection, snapToGrid } from '../game/placement.js'
@@ -117,7 +117,8 @@ export default {
     isPlacementValid: (state) => {
       const placement = state.placement
       if (!placement || placement.x === null || state.phase === PHASES.FINISHED) return false
-      return canPlaceBuilding(state.map, state.entities, placement.type, placement)
+      const resources = state.groups.find(group => group.id === state.buildGroupId)?.resources
+      return canAfford(resources, BUILDING_COSTS[placement.type]) && canPlaceBuilding(state.map, state.entities, placement.type, placement)
     },
   },
   mutations: {
@@ -342,7 +343,7 @@ export default {
     },
     // нажали кнопку здания: начинаем стройку, а если это здание уже строим - отменяем
     startPlacement: ({ commit, state }, type) => {
-      if (state.phase === PHASES.FINISHED) return
+      if (state.phase === PHASES.FINISHED || !Object.hasOwn(BUILDING_TYPES, type)) return
       commit(MUTATIONS.SET_PLACEMENT, state.placement?.type === type ? null : { type, x: null, y: null })
     },
     movePlacement: ({ commit, state }, screenPoint) => {
@@ -357,10 +358,10 @@ export default {
     placeBuilding: ({ commit, state, getters }, { keep = false } = {}) => {
       if (state.phase === PHASES.FINISHED || !getters.isPlacementValid) return
       const { type, x, y } = state.placement
-      // корабль появляется сразу, здание начинает строиться с нуля
-      const entity = UNIT_TYPES[type]?.ship
-        ? createUnit(type, x, y, state.buildGroupId)
-        : { ...createBuilding(type, x, y, state.buildGroupId, type === 'shipyard' ? shipyardDirection(state.map, { x, y }) : undefined), progress: 0 }
+      const group = state.groups.find(item => item.id === state.buildGroupId)
+      if (!canAfford(group?.resources, BUILDING_COSTS[type])) return
+      const entity = { ...createBuilding(type, x, y, state.buildGroupId, type === 'shipyard' ? shipyardDirection(state.map, { x, y }) : undefined), progress: 0 }
+      commit(MUTATIONS.CHANGE_RESOURCES, { groupId: group.id, delta: costDelta(BUILDING_COSTS[type]) })
       commit(MUTATIONS.ADD_ENTITY, entity)
       if (!keep) commit(MUTATIONS.SET_PLACEMENT, null)
     },
@@ -373,9 +374,12 @@ export default {
       const types = Array.isArray(spawns) ? spawns : spawns ? [spawns] : []
       const unitType = type ?? types[0]
       if (!types.includes(unitType)) return
+      const group = state.groups.find(item => item.id === building.groupId)
+      if (!canAfford(group?.resources, UNIT_COSTS[unitType], count)) return
       for (let n = 0; n < count; n++) {
         const point = findSpawnPoint(state.map, state.entities, building, unitType)
         if (!point) return
+        commit(MUTATIONS.CHANGE_RESOURCES, { groupId: group.id, delta: costDelta(UNIT_COSTS[unitType]) })
         commit(MUTATIONS.ADD_ENTITY, createUnit(unitType, point.x, point.y, building.groupId))
       }
     },
