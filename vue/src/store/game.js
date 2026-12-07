@@ -2,18 +2,24 @@
 // Компоненты отображают готовое состояние, а TICK применяет события кадра.
 
 import { cameraMatrix, createCamera, panCamera, screenToWorld, worldToScreen, zoomCamera } from '../game/camera.js'
-import { containsPoint, createSquareMap } from '../game/map.js'
-import { BUILDING_TYPES, canAttack, createBuilding, createUnit, isBuilding, isBuilt, isMarket, isResource, isUnit, isWorker, typeOf, UNIT_TYPES } from '../game/entities.js'
+import { containsPoint, createSquareMap, validMapSize } from '../game/map.js'
+import { BUILDING_TYPES, canAttack, createBuilding, createUnit, ensureNextEntityId, isBuilding, isBuilt, isMarket, isResource, isUnit, isWorker, typeOf, UNIT_TYPES } from '../game/entities.js'
 import { addOrders, ORDER_TYPES } from '../game/events.js'
 import { advanceFrame } from '../game/frame.js'
 import { canDeliverTo } from '../game/gathering.js'
 import { createGroup } from '../game/groups.js'
 import { BUILDING_COSTS, UNIT_COSTS, canAfford, changeResources, costDelta, exchangeResources } from '../game/economy.js'
+import { changeRelation } from '../game/diplomacy.js'
+import { RELATIONS } from '../game/relations.js'
+import { updateVisibility, canObserve, rememberedBuildings } from '../game/visibility.js'
 import { createBase, createBattle, DEFAULT_GROUP_COUNT, planAttacks } from '../game/scenarios.js'
-import { getGameResult, remainingGroups } from '../game/result.js'
+import { getGameResult, remainingGroups, DEFAULT_VICTORY, normalizeVictory } from '../game/result.js'
 import { canPlaceBuilding, shipyardDirection, snapToGrid } from '../game/placement.js'
 import { assignSlots, formationSlots, insideRect, toggleId, toRect } from '../game/selection.js'
 import { findSpawnPoint } from '../game/spawn.js'
+import { createScenarioBattle } from '../game/scenario-library.js'
+import { validateSnapshot } from '../game/game-saves.js'
+import { createStatistics, addStatisticsGroup, recordFrameStatistics } from '../game/statistics.js'
 
 const MAP_SIZE = 120
 const byDepth = (a, b) => a.x + a.y - (b.x + b.y)
@@ -46,6 +52,10 @@ export const MUTATIONS = {
   ADD_ORDERS: 'ADD_ORDERS',
   REMOVE_ENTITY: 'REMOVE_ENTITY',
   NEW_GAME: 'NEW_GAME',
+  SET_MAP_SIZE: 'SET_MAP_SIZE',
+  LOAD_SCENARIO: 'LOAD_SCENARIO',
+  SET_VICTORY: 'SET_VICTORY',
+  RESTORE_GAME: 'RESTORE_GAME',
   SET_ORDERS: 'SET_ORDERS',
   SET_PHASE: 'SET_PHASE',
   TICK: 'TICK',
@@ -55,14 +65,16 @@ export const MUTATIONS = {
   ADD_GROUP: 'ADD_GROUP',
   CHANGE_RESOURCES: 'CHANGE_RESOURCES',
   EXCHANGE_RESOURCES: 'EXCHANGE_RESOURCES',
+  CHANGE_RELATION: 'CHANGE_RELATION',
 }
 
 // Если была уничтожена последняя сущность предпоследней группы, игра окончена.
 const finishIfNeeded = (state) => {
-  const result = getGameResult(state.entities)
+  const result = getGameResult(state.entities, state.victory, state.groups, state.relations)
   if (!result.finished) return
   state.phase = PHASES.FINISHED
   state.winnerGroupId = result.winnerGroupId
+  state.winnerGroupIds = result.winnerGroupIds ?? (result.winnerGroupId ? [result.winnerGroupId] : [])
   state.events = []
   state.placement = null
 }
@@ -79,12 +91,22 @@ const resetUnits = (state, unitIds) => {
 }
 
 const map = createSquareMap(MAP_SIZE)
+const refreshVisibility = state => {
+  state.visibility = updateVisibility(state.map,state.entities,state.groups,state.visibility)
+}
+const observed = state => state.visibility?.[state.buildGroupId]
 
 export default {
   namespaced: true,
-  state: () => ({
+  state: () => {
+    const battle = createBattle(map)
+    const state = {
     map,
-    ...createBattle(map), // кланы, все объекты карты и подготовленные очереди
+    ...battle, // кланы, все объекты карты и подготовленные очереди
+    statistics: createStatistics(battle.groups),
+    scenario: null,
+    victory: { ...DEFAULT_VICTORY },
+    winnerGroupIds: [],
     phase: PHASES.READY,
     winnerGroupId: null,
     elapsedSeconds: 0,
@@ -93,9 +115,18 @@ export default {
     viewport: { width: 0, height: 0 },
     placement: null,
     buildGroupId: 'group1',
-  }),
+    relations: {},
+    diplomacyMessage: '',
+    visibility: {},
+    }
+    refreshVisibility(state)
+    return state
+  },
   getters: {
     getMap: (state) => state.map,
+    getVisibility: observed,
+    getVisibleEntities: state => state.entities.filter(e => canObserve(observed(state),e,state.buildGroupId)),
+    getRememberedBuildings: state => rememberedBuildings(observed(state),state.entities,state.buildGroupId),
     getUnits: (state) => state.entities.filter(isUnit).sort(byDepth),
     getBuildings: (state) => state.entities.filter(isBuilding).sort(byDepth),
     // здания и персонажи вместе, от дальних к ближним: ближние рисуются поверх
@@ -148,31 +179,72 @@ export default {
       state.entities = state.entities.filter((entity) => entity.id !== id)
       state.selectedIds = state.selectedIds.filter((selectedId) => selectedId !== id)
       state.events = state.events.filter((event) => event.unitId !== id)
+      refreshVisibility(state)
       finishIfNeeded(state)
     },
+    [MUTATIONS.SET_MAP_SIZE]: (state, size) => {
+      if (validMapSize(size)) { state.map = createSquareMap(size); state.scenario = null; state.victory = { ...DEFAULT_VICTORY } }
+    },
     [MUTATIONS.NEW_GAME]: (state, groupCount) => {
-      Object.assign(state, createBattle(state.map, groupCount), {
+      Object.assign(state, state.scenario ? createScenarioBattle(state.scenario) : createBattle(state.map, groupCount), {
         phase: PHASES.READY,
         winnerGroupId: null,
+        winnerGroupIds: [],
         elapsedSeconds: 0,
         selectedIds: [],
         camera: createCamera(),
         placement: null,
-        buildGroupId: 'group1',
+        buildGroupId: state.scenario?.groups[0]?.id ?? 'group1',
+        relations: {},
+        diplomacyMessage: '',
+        visibility: {},
       })
+      refreshVisibility(state)
+      state.statistics = createStatistics(state.groups)
+    },
+    [MUTATIONS.LOAD_SCENARIO]: (state, draft) => {
+      const battle = createScenarioBattle(draft)
+      Object.assign(state, battle, {
+        phase: PHASES.READY, winnerGroupId: null, winnerGroupIds: [], elapsedSeconds: 0, selectedIds: [],
+        camera: createCamera(), placement: null, buildGroupId: battle.groups[0].id,
+        statistics: createStatistics(battle.groups),
+        relations: {}, diplomacyMessage: '', visibility: {},
+      })
+      refreshVisibility(state)
+    },
+    [MUTATIONS.RESTORE_GAME]: (state, snapshot) => {
+      const restored = validateSnapshot(snapshot)
+      ensureNextEntityId(restored.nextEntityId)
+      Object.assign(state, restored.state) // сохраняем текущий viewport
+      state.statistics = restored.state.statistics ?? createStatistics(state.groups)
+    },
+    [MUTATIONS.SET_VICTORY]: (state, settings) => {
+      if (state.phase !== PHASES.READY) return
+      state.victory = normalizeVictory(settings)
+      if (state.scenario) state.scenario = { ...state.scenario, victory: state.victory }
     },
     [MUTATIONS.SET_PHASE]: (state, phase) => {
       state.phase = phase
     },
+    [MUTATIONS.CHANGE_RELATION]: (state, { requester, recipient, relation }) => {
+      if (state.phase === PHASES.FINISHED) return
+      const ok = changeRelation(state, requester, recipient, relation)
+      const name = state.groups.find(g => g.id === recipient)?.name ?? recipient
+      state.diplomacyMessage = !ok ? `${name}: союз отклонен` : relation === RELATIONS.ALLY ? `${name}: союз заключен` : `${name}: объявлена война`
+    },
     [MUTATIONS.TICK]: (state, dt) => {
       if (state.phase !== PHASES.RUNNING || !Number.isFinite(dt) || dt <= 0) return
-      const next = advanceFrame(state.entities, state.events, dt, state.map)
+      const next = advanceFrame(state.entities, state.events, dt, state.map, state.relations)
       state.entities = next.entities
       state.events = next.events
+      const acceptedDeliveries = []
       for (const delivery of next.deliveries) {
         const group = state.groups.find(item => item.id === delivery.groupId)
         const resources = group && changeResources(group.resources, delivery.delta)
-        if (resources) group.resources = resources
+        if (resources) {
+          group.resources = resources
+          acceptedDeliveries.push(delivery)
+        }
         else {
           // Не теряем груз, если баланс не смог принять поступление.
           const unit = state.entities.find(item => item.id === delivery.unitId)
@@ -182,13 +254,16 @@ export default {
           }
         }
       }
+      recordFrameStatistics(state.statistics, next.kills, acceptedDeliveries)
       state.elapsedSeconds += dt
+      refreshVisibility(state)
       const aliveIds = new Set(state.entities.map((entity) => entity.id))
-      state.selectedIds = state.selectedIds.filter((id) => aliveIds.has(id))
+      state.selectedIds = state.selectedIds.filter((id) => aliveIds.has(id) && canObserve(observed(state),state.entities.find(e => e.id === id),state.buildGroupId))
       finishIfNeeded(state)
     },
     [MUTATIONS.ADD_ENTITY]: (state, entity) => {
       state.entities = [...state.entities, entity]
+      refreshVisibility(state)
       // новый объект мог перекрыть путь; приказ сохраняем, маршрут пересчитаем в кадре
       state.entities.filter(isUnit).forEach((unit) => {
         unit.activeEventId = null
@@ -198,6 +273,7 @@ export default {
       state.placement = placement
     },
     [MUTATIONS.SET_BUILD_GROUP]: (state, groupId) => {
+      if (state.buildGroupId !== groupId) state.selectedIds = []
       state.buildGroupId = groupId
     },
     [MUTATIONS.CHANGE_RESOURCES]: (state, { groupId, delta }) => {
@@ -216,9 +292,14 @@ export default {
     },
     [MUTATIONS.ADD_GROUP]: (state, group) => {
       state.groups = [...state.groups, group]
+      refreshVisibility(state)
+      addStatisticsGroup(state.statistics, group.id)
     },
   },
   actions: {
+    changeRelation: ({commit, state}, {recipient, relation}) => {
+      commit(MUTATIONS.CHANGE_RELATION, { requester: state.buildGroupId, recipient, relation })
+    },
     setViewport: ({ commit }, viewport) => {
       commit(MUTATIONS.SET_VIEWPORT, viewport)
     },
@@ -243,10 +324,10 @@ export default {
       if (state.entities.some((entity) => entity.id === id)) commit(MUTATIONS.SET_SELECTED, toggleId(state.selectedIds, id))
     },
     // рамка (углы в точках экрана): выбираем персонажей внутри; add (shift) - к уже выбранным
-    selectArea: ({ commit, state }, { from, to, add }) => {
+    selectArea: ({ commit, state }, { from, to, add, visibleOnly = false }) => {
       const rect = toRect(from, to)
       const ids = state.entities
-        .filter((entity) => isUnit(entity) && insideRect(rect, worldToScreen(state.camera, state.viewport, entity)))
+        .filter((entity) => isUnit(entity) && (!visibleOnly || canObserve(observed(state),entity,state.buildGroupId)) && insideRect(rect, worldToScreen(state.camera, state.viewport, entity)))
         .map((entity) => entity.id)
       commit(MUTATIONS.SET_SELECTED, add ? [...new Set([...state.selectedIds, ...ids])] : ids)
     },
@@ -299,8 +380,7 @@ export default {
     attackSelected: ({ commit, state, getters }, { targetId, append = false }) => {
       if (state.phase === PHASES.FINISHED) return
       const enemy = state.entities.find((entity) => entity.id === targetId)
-      // Единственная проверка враждебности — разные идентификаторы групп.
-      const unitIds = getters.getSelected.filter((unit) => canAttack(unit, enemy)).map((unit) => unit.id)
+      const unitIds = getters.getSelected.filter((unit) => canAttack(unit, enemy, state.relations)).map((unit) => unit.id)
       if (unitIds.length) commit(MUTATIONS.ADD_ORDERS, { unitIds, order: { type: ORDER_TYPES.ATTACK, targetId }, append })
     },
     selfDestruct: ({ commit, state }, id) => {
@@ -309,16 +389,24 @@ export default {
       if (entity && isUnit(entity)) commit(MUTATIONS.REMOVE_ENTITY, id)
     },
     // новая партия; без числа - столько же кланов, сколько сейчас
+    loadScenario: ({ commit }, draft) => commit(MUTATIONS.LOAD_SCENARIO, draft),
+    resizeMap: ({ commit }, size) => {
+      if (!validMapSize(size)) return
+      commit(MUTATIONS.SET_MAP_SIZE, size)
+      commit(MUTATIONS.NEW_GAME, DEFAULT_GROUP_COUNT)
+    },
     newGame: ({ commit, state }, groupCount = state.groups.length || DEFAULT_GROUP_COUNT) => {
       commit(MUTATIONS.NEW_GAME, groupCount)
     },
     // выбранные бойцы идут на все объекты клана groupId, ближайшие первыми; старые приказы заменяются
-    attackGroup: ({ commit, state, getters }, groupId) => {
+    attackGroup: ({ commit, state, getters }, payload) => {
+      const groupId = typeof payload === 'string' ? payload : payload.groupId
+      const visibleOnly = typeof payload === 'object' && payload.visibleOnly
       if (state.phase === PHASES.FINISHED) return
-      const units = getters.getSelected.filter((unit) => isUnit(unit) && unit.groupId !== groupId)
-      const targets = state.entities.filter((entity) => entity.groupId === groupId && entity.hp > 0)
+      const targets = state.entities.filter((entity) => entity.groupId === groupId && entity.hp > 0 && (!visibleOnly || canObserve(observed(state),entity,state.buildGroupId)))
+      const units = getters.getSelected.filter(unit => targets.some(target => canAttack(unit,target,state.relations)))
       if (!units.length || !targets.length) return
-      const next = planAttacks(state.events, state.nextEventId, units, targets, false)
+      const next = planAttacks(state.events, state.nextEventId, units, targets, false, state.relations)
       commit(MUTATIONS.SET_ORDERS, { ...next, unitIds: units.map((unit) => unit.id) })
     },
     start: ({ commit, state }) => {
@@ -348,8 +436,8 @@ export default {
       const others = state.entities.filter(isUnit)
       commit(MUTATIONS.ADD_GROUP, group)
       base.forEach((entity) => commit(MUTATIONS.ADD_ENTITY, entity))
-      const joined = planAttacks(state.events, state.nextEventId, base.filter(isUnit), state.entities)
-      commit(MUTATIONS.SET_ORDERS, planAttacks(joined.events, joined.nextEventId, others, base))
+      const joined = planAttacks(state.events, state.nextEventId, base.filter(isUnit), state.entities, true, state.relations)
+      commit(MUTATIONS.SET_ORDERS, planAttacks(joined.events, joined.nextEventId, others, base, true, state.relations))
       commit(MUTATIONS.SET_BUILD_GROUP, group.id)
       dispatch('centerCamera', base[0])
     },

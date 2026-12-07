@@ -14,7 +14,7 @@ const START_UNITS = ['slow', 'slow', 'fast']
 // кланы расходятся по кругу от центра, угол у каждого свой; занято - берем ближайшее свободное место
 export const createBase = (map, entities, group, index) => {
   const angle = index * 2.4
-  const near = { x: Math.cos(angle) * BASE_RADIUS, y: Math.sin(angle) * BASE_RADIUS }
+  const near = { x: Math.cos(angle) * Math.min(BASE_RADIUS, (map.bounds.maxX - map.bounds.minX) * (28 / 120)), y: Math.sin(angle) * Math.min(BASE_RADIUS, (map.bounds.maxY - map.bounds.minY) * (28 / 120)) }
   const castleSpot = findBuildingSpot(map, entities, 'castle', near)
   if (!castleSpot) return []
   const base = [createBuilding('castle', castleSpot.x, castleSpot.y, group.id)]
@@ -29,11 +29,11 @@ export const createBase = (map, entities, group, index) => {
 
 // очередь атак: каждый персонаж по порядку идет на все цели из targets чужих кланов
 // сначала бойцы, потом здания, внутри - ближайшие
-export const planAttacks = (events, nextEventId, units, targets, append = true) => {
+export const planAttacks = (events, nextEventId, units, targets, append = true, relations) => {
   let next = { events, nextEventId }
   units.forEach((unit) => {
     targets
-      .filter((target) => canAttack(unit, target))
+      .filter((target) => canAttack(unit, target, relations))
       .sort((a, b) => {
         if (isBuilding(a) !== isBuilding(b)) return isBuilding(a) ? 1 : -1
         return Math.hypot(a.x - unit.x, a.y - unit.y) - Math.hypot(b.x - unit.x, b.y - unit.y)

@@ -33,6 +33,7 @@ export const BUILDING_COSTS = {
   warehouse: { wood: 15, stone: 5 },
 }
 export const UNIT_COSTS = {
+  archer: { wood: 10, gold: 5 },
   worker: { gold: 5 }, slow: { wood: 5, gold: 5 }, fast: { ore: 5, gold: 10 },
   swimmer: { wood: 5, gold: 5 }, boat: { wood: 5 }, ship: { wood: 10, ore: 5 },
   largeShip: { wood: 15, ore: 10 },

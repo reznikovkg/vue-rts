@@ -2,6 +2,7 @@ import { createResources } from './economy.js'
 
 // Группы независимы: любая группа может атаковать любую другую.
 // группа - это клан: название по тотему, после восьмого тотемы идут по второму кругу с номером
+
 const TOTEMS = ['Ворона', 'Волка', 'Рыси', 'Совы', 'Медведя', 'Лиса', 'Вепря', 'Змея']
 
 // яркие цвета, чтобы кланы было видно на темной карте
@@ -14,6 +15,7 @@ export const createGroup = (index) => {
   return {
     id: `group${index}`,
     resources: createResources(),
+    nationNumber: index,
     name: `Клан ${totem}${round > 1 ? ` ${round}` : ''}`,
     color: PALETTE[index - 1] ?? `hsl(${(index * 137.508) % 360} 70% 66%)`,
   }

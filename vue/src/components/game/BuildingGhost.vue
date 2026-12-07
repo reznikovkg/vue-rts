@@ -25,10 +25,11 @@ import { useStore } from 'vuex'
 import { BUILDING_TYPES, shipPoints, UNIT_TYPES } from '@/game/entities'
 import { shipyardDirection, shipyardLayout, toBox } from '@/game/placement'
 import { rectOf } from '@/game/visuals'
+import { pointVisible } from '@/game/visibility'
 
 const store = useStore()
 const placement = computed(() => store.getters['game/getPlacement'])
-const visible = computed(() => placement.value && placement.value.x !== null)
+const visible = computed(() => placement.value && placement.value.x !== null && pointVisible(store.getters['game/getVisibility'], placement.value))
 const stateClass = computed(() => (store.getters['game/isPlacementValid'] ? 'building-ghost--valid' : 'building-ghost--invalid'))
 const type = computed(() => visible.value && (BUILDING_TYPES[placement.value.type] ?? UNIT_TYPES[placement.value.type]))
 

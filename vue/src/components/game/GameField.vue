@@ -31,6 +31,9 @@
       </g>
       <MapEffects />
       <MapFog />
+      <g opacity="0.55" pointer-events="none">
+        <MapBuilding v-for="memory in memories" :key="`memory-${memory.id}`" :building="memory" :actions="actions" />
+      </g>
       <BuildingGhost />
     </g>
 
@@ -93,6 +96,7 @@ import { BUILDING_TYPES, canAttack, entityAtPoint, isBuilding, isResource, isWor
 import { canDeliverTo } from '@/game/gathering'
 import { isClick, toRect } from '@/game/selection'
 import { buildingTop, rectOf } from '@/game/visuals'
+import { pointVisible } from '@/game/visibility'
 import { useGameLoop } from '@/composables/useGameLoop'
 import { useKeyboard } from '@/composables/useKeyboard'
 import MapGround from './MapGround.vue'
@@ -120,7 +124,9 @@ const { isPressed } = useKeyboard()
 const drag = ref(null) // рамка выделения: { from, to, add }, пока зажата ЛКМ
 
 const map = computed(() => store.getters['game/getMap'])
-const objects = computed(() => store.getters['game/getObjects'].map((entity) => ({ entity, building: isBuilding(entity) })))
+const visibleIds = computed(() => new Set(store.getters['game/getVisibleEntities'].map(e => e.id)))
+const memories = computed(() => store.getters['game/getRememberedBuildings'])
+const objects = computed(() => store.getters['game/getObjects'].filter(e => visibleIds.value.has(e.id)).map((entity) => ({ entity, building: isBuilding(entity) })))
 const toScreen = (point) => store.getters['game/toScreen'](point)
 const groupColor = (id) => store.getters['game/getGroup'](id)?.color ?? '#999999'
 const matrix = computed(() => store.getters['game/getCameraMatrix'])
@@ -146,7 +152,7 @@ const healthTop = (entity) => {
     : UNIT_HEIGHT
   return toScreen({ x: entity.x - lift, y: entity.y - lift }).y - HP_OFFSET
 }
-const healthBars = computed(() => store.state.game.entities
+const healthBars = computed(() => store.getters['game/getVisibleEntities']
   .filter((entity) => !isResource(entity) && (entity.hp < typeOf(entity).maxHp || store.getters['game/isSelected'](entity.id)))
   .map((entity) => ({
     id: entity.id,
@@ -164,7 +170,7 @@ const toLocal = (e) => {
 // ЛКМ: во время стройки - поставить здание (shift - строить дальше), иначе начинаем рамку выделения
 const onLeftClick = (e) => {
   if (placement.value) {
-    if (!e.ctrlKey) props.actions.placeBuilding({ keep: e.shiftKey }) // ctrl+клик на маке - это правый клик
+    if (!e.ctrlKey && pointVisible(store.getters['game/getVisibility'], placement.value)) props.actions.placeBuilding({ keep: e.shiftKey }) // ctrl+клик на маке - это правый клик
     return
   }
 
@@ -179,7 +185,7 @@ const onMouseUp = () => {
   const { from, to, add } = drag.value
   drag.value = null
 
-  if (!isClick(toRect(from, to))) props.actions.selectArea({ from, to, add })
+  if (!isClick(toRect(from, to))) props.actions.selectArea({ from, to, add, visibleOnly: true })
   else if (!add) props.actions.select(null)
 }
 
@@ -190,12 +196,12 @@ const onRightClick = (e) => {
     return
   }
   const point = toLocal(e)
-  const { camera, viewport, entities } = store.state.game
-  const target = entityAtPoint(entities, screenToWorld(camera, viewport, point))
+  const { camera, viewport } = store.state.game
+  const target = entityAtPoint(store.getters['game/getVisibleEntities'], screenToWorld(camera, viewport, point))
   const selected = store.getters['game/getSelected']
   if (isResource(target) && selected.some(isWorker)) props.actions.gather({ targetId: target.id, append: e.shiftKey })
   else if (selected.some(unit => canDeliverTo(unit, target))) props.actions.deliver({ targetId: target.id, append: e.shiftKey })
-  else if (target && selected.some((unit) => canAttack(unit, target))) props.actions.attack({ targetId: target.id, append: e.shiftKey })
+  else if (target && selected.some((unit) => canAttack(unit, target, store.state.game.relations))) props.actions.attack({ targetId: target.id, append: e.shiftKey })
   else props.actions.move({ point, append: e.shiftKey })
 }
 

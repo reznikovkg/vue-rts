@@ -162,6 +162,8 @@ test('все готовые сценарии автоматически доиг
 test('здания строятся для выбранной группы, персонажи наследуют группу и здоровье', () => {
   const { state, dispatch } = createTestStore()
   dispatch('setBuildGroup', 'group2')
+  // Этот тест проверяет размещение всех типов, а не ограничения бюджета.
+  state.groups[1].resources.wood = 150
   for (const [type, x, y] of [['barracks', -30.5, 0.5], ['shipyard', 10, -5], ['waterBase', 20.5, 0.5]]) {
     dispatch('startPlacement', type)
     dispatch('movePlacement', worldToScreen(state.camera, state.viewport, { x, y }))

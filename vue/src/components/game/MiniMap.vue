@@ -13,11 +13,14 @@
         <path :d="water" class="mini-map__water" />
         <path :d="forest" class="mini-map__forest" />
         <path :d="mountain" class="mini-map__mountain" />
+        <path :d="fog.unknown" fill="#10151b" />
+        <path :d="fog.remembered" fill="#10151b" fill-opacity="0.64" />
         <rect
           v-for="dot in dots"
           :key="dot.id"
           v-bind="dot.rect"
           :fill="dot.color"
+          :opacity="dot.memory ? .55 : 1"
         />
         <polygon :points="frame" class="mini-map__frame" />
       </g>
@@ -33,6 +36,7 @@ import { isResource, typeOf } from '@/game/entities'
 import { TERRAIN_TYPES, terrainPath } from '@/game/map'
 import { toBox } from '@/game/placement'
 import { rectOf, toPoints } from '@/game/visuals'
+import { visibilityPaths } from '@/game/visibility'
 
 const MIN_DOT = 3.5 // мелких персонажей рисуем крупнее, иначе их не видно
 
@@ -52,7 +56,9 @@ const water = computed(() => terrainPath(map.value, TERRAIN_TYPES.WATER))
 const forest = computed(() => terrainPath(map.value, TERRAIN_TYPES.FOREST))
 const mountain = computed(() => terrainPath(map.value, TERRAIN_TYPES.MOUNTAIN))
 
-const dots = computed(() => store.state.game.entities.map((entity) => ({
+const fog = computed(() => visibilityPaths(map.value,store.getters['game/getVisibility']))
+const dots = computed(() => [...store.getters['game/getRememberedBuildings'].map(e => ({...e,memory:true})), ...store.getters['game/getVisibleEntities']].map((entity) => ({
+  memory: entity.memory,
   id: entity.id,
   rect: rectOf(toBox(entity.x, entity.y, Math.max(typeOf(entity).size, MIN_DOT))),
   color: isResource(entity) ? typeOf(entity).color : store.getters['game/getGroup'](entity.groupId)?.color ?? '#999999',

@@ -14,12 +14,15 @@
         <span v-if="entityIsResource">Запас: <strong>{{ entity.remaining }}</strong></span>
         <span v-else>Здоровье: <strong>{{ entity.hp }} / {{ type.maxHp }}</strong></span>
         <template v-if="entityIsUnit">
+          <span v-if="type.attack > 0">{{ type.attackRange > 1 ? 'Дальний бой' : 'Ближний бой' }} · Дальность: {{ attackRangeOf(entity) }} кл.</span>
           <span>Сила: <strong>{{ type.attack }}</strong></span>
+          <span>Направление: <strong>{{ directionLabel }}</strong></span>
           <span>Ходьба: <strong>{{ type.speed }} кл/с</strong></span>
           <span v-if="!type.capacity">Атака: <strong>{{ type.attackSpeed }} уд/с</strong></span>
           <span v-if="type.capacity">Груз: <strong>{{ entity.cargo.amount }} / {{ type.capacity }} {{ resourceLabels[entity.cargo.type] ?? '' }}</strong></span>
         </template>
         <span v-if="type.storage">Принимает все виды ресурсов своего клана</span>
+        <span v-if="!entityIsResource">Обзор: <strong>{{ visionRadius(entity) }} кл.</strong></span>
         <span>Клетка: <strong>{{ cell }}</strong></span>
       </div>
 
@@ -86,9 +89,12 @@
 import { computed } from 'vue'
 import { useStore } from 'vuex'
 import MarketPanel from './MarketPanel.vue'
-import { isBuilt, isResource, isUnit, isWorker, typeOf, UNIT_TYPES } from '@/game/entities'
+import { canAttack, isBuilt, isResource, isUnit, isWorker, typeOf, UNIT_TYPES } from '@/game/entities'
 import { PHASES } from '@/store/game'
 import { RESOURCE_TYPES as resourceLabels, UNIT_COSTS, canAfford, formatCost } from '@/game/economy'
+
+import { attackRangeOf } from '@/game/combat'
+import { visionRadius } from '@/game/visibility'
 
 const SPAWN_COUNTS = [1, 5, 10]
 
@@ -102,6 +108,7 @@ const emptySelection = computed(() => !selected.value.length)
 const multiple = computed(() => selected.value.length > 1)
 const entity = computed(() => selected.value[0] ?? null)
 const entityIsResource = computed(() => isResource(entity.value))
+const directionLabel = computed(() => ({ east: 'В', southEast: 'ЮВ', south: 'Ю', southWest: 'ЮЗ', west: 'З', northWest: 'СЗ', north: 'С', northEast: 'СВ' })[entity.value?.direction] ?? 'Ю')
 const entityIsUnit = computed(() => !!entity.value && isUnit(entity.value))
 const type = computed(() => entity.value && typeOf(entity.value))
 const group = computed(() => entity.value && store.getters['game/getGroup'](entity.value.groupId))
@@ -144,14 +151,12 @@ const orderStatus = computed(() => {
 const attackOptions = computed(() => {
   const units = selected.value.filter((unit) => isUnit(unit) && !isWorker(unit))
   if (!units.length || finished.value) return []
-  const ownGroups = new Set(units.map((unit) => unit.groupId))
-  const aliveGroups = new Set(store.state.game.entities.map((item) => item.groupId))
   return store.state.game.groups
-    .filter((clan) => aliveGroups.has(clan.id) && !(ownGroups.size === 1 && ownGroups.has(clan.id)))
+    .filter((clan) => store.getters['game/getVisibleEntities'].some(target => target.groupId === clan.id && units.some(unit => canAttack(unit, target, store.state.game.relations))))
     .map((clan) => ({ id: clan.id, name: clan.name, style: { borderColor: clan.color, color: clan.color } }))
 })
 
-const onAttackGroup = (groupId) => props.actions.attackGroup(groupId)
+const onAttackGroup = (groupId) => props.actions.attackGroup({groupId,visibleOnly:true})
 const canSpawn = (spawnType, count) => canAfford(group.value?.resources, UNIT_COSTS[spawnType], count)
 const onSpawn = (spawnType, count) => props.actions.spawn({ id: entity.value.id, count, type: spawnType })
 const onSelfDestruct = () => props.actions.selfDestruct(entity.value.id)
