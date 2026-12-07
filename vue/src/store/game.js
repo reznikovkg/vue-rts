@@ -2,16 +2,19 @@
 // Компоненты отображают готовое состояние, а TICK применяет события кадра.
 
 import { cameraMatrix, createCamera, panCamera, screenToWorld, worldToScreen, zoomCamera } from '../game/camera.js'
-import { containsPoint, createSquareMap } from '../game/map.js'
-import { BUILDING_TYPES, canAttack, createBuilding, createUnit, isBuilding, isBuilt, isUnit, typeOf, UNIT_TYPES } from '../game/entities.js'
+import { containsPoint, createSquareMap, validMapSize } from '../game/map.js'
+import { BUILDING_TYPES, canAttack, createBuilding, createUnit, ensureNextEntityId, isBuilding, isBuilt, isUnit, typeOf, UNIT_TYPES } from '../game/entities.js'
 import { addOrders, ORDER_TYPES } from '../game/events.js'
 import { advanceFrame } from '../game/frame.js'
 import { createGroup } from '../game/groups.js'
 import { createBase, createBattle, DEFAULT_GROUP_COUNT, planAttacks } from '../game/scenarios.js'
-import { getGameResult, remainingGroups } from '../game/result.js'
+import { getGameResult, remainingGroups, DEFAULT_VICTORY, normalizeVictory } from '../game/result.js'
 import { canPlaceBuilding, shipyardDirection, snapToGrid } from '../game/placement.js'
 import { assignSlots, formationSlots, insideRect, toggleId, toRect } from '../game/selection.js'
 import { findSpawnPoint } from '../game/spawn.js'
+import { createScenarioBattle } from '../game/scenario-library.js'
+import { validateSnapshot } from '../game/game-saves.js'
+import { createStatistics, addStatisticsGroup, recordFrameStatistics } from '../game/statistics.js'
 
 const MAP_SIZE = 120
 const byDepth = (a, b) => a.x + a.y - (b.x + b.y)
@@ -44,6 +47,10 @@ export const MUTATIONS = {
   ADD_ORDERS: 'ADD_ORDERS',
   REMOVE_ENTITY: 'REMOVE_ENTITY',
   NEW_GAME: 'NEW_GAME',
+  SET_MAP_SIZE: 'SET_MAP_SIZE',
+  LOAD_SCENARIO: 'LOAD_SCENARIO',
+  SET_VICTORY: 'SET_VICTORY',
+  RESTORE_GAME: 'RESTORE_GAME',
   SET_ORDERS: 'SET_ORDERS',
   SET_PHASE: 'SET_PHASE',
   TICK: 'TICK',
@@ -55,10 +62,11 @@ export const MUTATIONS = {
 
 // Если была уничтожена последняя сущность предпоследней группы, игра окончена.
 const finishIfNeeded = (state) => {
-  const result = getGameResult(state.entities)
+  const result = getGameResult(state.entities, state.victory, state.groups, state.relations)
   if (!result.finished) return
   state.phase = PHASES.FINISHED
   state.winnerGroupId = result.winnerGroupId
+  state.winnerGroupIds = result.winnerGroupIds ?? (result.winnerGroupId ? [result.winnerGroupId] : [])
   state.events = []
   state.placement = null
 }
@@ -74,13 +82,18 @@ const resetUnits = (state, unitIds) => {
   })
 }
 
-const map = createSquareMap(MAP_SIZE)
-
 export default {
   namespaced: true,
-  state: () => ({
+  state: () => {
+    const map = createSquareMap(MAP_SIZE)
+    const battle = createBattle(map)
+    return {
     map,
-    ...createBattle(map), // кланы, все объекты карты и подготовленные очереди
+    ...battle, // кланы, все объекты карты и подготовленные очереди
+    statistics: createStatistics(battle.groups),
+    scenario: null,
+    victory: { ...DEFAULT_VICTORY },
+    winnerGroupIds: [],
     phase: PHASES.READY,
     winnerGroupId: null,
     elapsedSeconds: 0,
@@ -89,7 +102,8 @@ export default {
     viewport: { width: 0, height: 0 },
     placement: null,
     buildGroupId: 'group1',
-  }),
+    }
+  },
   getters: {
     getMap: (state) => state.map,
     getUnits: (state) => state.entities.filter(isUnit).sort(byDepth),
@@ -144,25 +158,50 @@ export default {
       state.events = state.events.filter((event) => event.unitId !== id)
       finishIfNeeded(state)
     },
+    [MUTATIONS.SET_MAP_SIZE]: (state, size) => {
+      if (validMapSize(size)) { state.map = createSquareMap(size); state.scenario = null; state.victory = { ...DEFAULT_VICTORY } }
+    },
     [MUTATIONS.NEW_GAME]: (state, groupCount) => {
-      Object.assign(state, createBattle(state.map, groupCount), {
+      Object.assign(state, state.scenario ? createScenarioBattle(state.scenario) : createBattle(state.map, groupCount), {
         phase: PHASES.READY,
         winnerGroupId: null,
+        winnerGroupIds: [],
         elapsedSeconds: 0,
         selectedIds: [],
         camera: createCamera(),
         placement: null,
-        buildGroupId: 'group1',
+        buildGroupId: state.scenario?.groups[0]?.id ?? 'group1',
       })
+      state.statistics = createStatistics(state.groups)
+    },
+    [MUTATIONS.LOAD_SCENARIO]: (state, draft) => {
+      const battle = createScenarioBattle(draft)
+      Object.assign(state, battle, {
+        phase: PHASES.READY, winnerGroupId: null, winnerGroupIds: [], elapsedSeconds: 0, selectedIds: [],
+        camera: createCamera(), placement: null, buildGroupId: battle.groups[0].id,
+        statistics: createStatistics(battle.groups),
+      })
+    },
+    [MUTATIONS.RESTORE_GAME]: (state, snapshot) => {
+      const restored = validateSnapshot(snapshot)
+      ensureNextEntityId(restored.nextEntityId)
+      Object.assign(state, restored.state) // сохраняем текущий viewport
+      state.statistics = restored.state.statistics ?? createStatistics(state.groups)
+    },
+    [MUTATIONS.SET_VICTORY]: (state, settings) => {
+      if (state.phase !== PHASES.READY) return
+      state.victory = normalizeVictory(settings)
+      if (state.scenario) state.scenario = { ...state.scenario, victory: state.victory }
     },
     [MUTATIONS.SET_PHASE]: (state, phase) => {
       state.phase = phase
     },
     [MUTATIONS.TICK]: (state, dt) => {
       if (state.phase !== PHASES.RUNNING || !Number.isFinite(dt) || dt <= 0) return
-      const next = advanceFrame(state.entities, state.events, dt, state.map)
+      const next = advanceFrame(state.entities, state.events, dt, state.map, state.relations)
       state.entities = next.entities
       state.events = next.events
+      recordFrameStatistics(state.statistics, next.kills, next.deliveries)
       state.elapsedSeconds += dt
       const aliveIds = new Set(state.entities.map((entity) => entity.id))
       state.selectedIds = state.selectedIds.filter((id) => aliveIds.has(id))
@@ -183,6 +222,7 @@ export default {
     },
     [MUTATIONS.ADD_GROUP]: (state, group) => {
       state.groups = [...state.groups, group]
+      addStatisticsGroup(state.statistics, group.id)
     },
   },
   actions: {
@@ -260,6 +300,12 @@ export default {
       if (entity && isUnit(entity)) commit(MUTATIONS.REMOVE_ENTITY, id)
     },
     // новая партия; без числа - столько же кланов, сколько сейчас
+    loadScenario: ({ commit }, draft) => commit(MUTATIONS.LOAD_SCENARIO, draft),
+    resizeMap: ({ commit }, size) => {
+      if (!validMapSize(size)) return
+      commit(MUTATIONS.SET_MAP_SIZE, size)
+      commit(MUTATIONS.NEW_GAME, DEFAULT_GROUP_COUNT)
+    },
     newGame: ({ commit, state }, groupCount = state.groups.length || DEFAULT_GROUP_COUNT) => {
       commit(MUTATIONS.NEW_GAME, groupCount)
     },

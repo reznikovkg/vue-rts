@@ -42,8 +42,19 @@ const smooth = (t) => {
 }
 const mix = (a, b, t) => a + (b - a) * t
 
+export const validMapSize = (size) => Number.isInteger(size) && size >= 16 && size <= 160
+export const createEmptySquareMap = (size, terrain = {}) => {
+  if (!validMapSize(size)) throw new Error('Размер карты: целое число от 16 до 160')
+  const min = -Math.floor(size / 2), max = min + size
+  return createMap([{ x: min, y: min }, { x: max, y: min }, { x: max, y: max }, { x: min, y: max }], { ...terrain })
+}
+
 export const createSquareMap = (size) => {
+  if (!Number.isInteger(size) || size < 1) throw new Error('Некорректный размер карты')
+  // На маленькой карте река и горы могут не оставить места двум стартовым базам.
+  if (size >= 16 && size < 20) return createEmptySquareMap(size)
   const h = size / 2
+  const min = -Math.floor(h), max = min + size
   const u = size / 120 // все размеры ниже придуманы для карты 120 x 120
   const terrain = {}
   const fill = (y, from, to) => {
@@ -72,7 +83,7 @@ export const createSquareMap = (size) => {
     return middle(y).map((value, i) => mix(value, south(y)[i], t))
   }
 
-  for (let y = -h; y < 26 * u; y++) {
+  for (let y = min; y < 26 * u; y++) {
     const [from, to] = banks(y / u)
     fill(y, from * u, to * u)
   }
@@ -92,15 +103,11 @@ export const createSquareMap = (size) => {
   blobs(MOUNTAINS, TERRAIN_TYPES.MOUNTAIN)
   blobs(GROVES, TERRAIN_TYPES.FOREST)
 
-  return createMap(
-    [
-      { x: -h, y: -h },
-      { x: h, y: -h },
-      { x: h, y: h },
-      { x: -h, y: h },
-    ],
-    terrain,
-  )
+  for (const key of Object.keys(terrain)) {
+    const [x, y] = key.split(',').map(Number)
+    if (x < min || x >= max || y < min || y >= max) delete terrain[key]
+  }
+  return createMap([{ x: min, y: min }, { x: max, y: min }, { x: max, y: max }, { x: min, y: max }], terrain)
 }
 
 // точка внутри многоугольника: луч вправо, нечетное число пересечений с границей - внутри

@@ -8,6 +8,7 @@
         <div class="game-page__title">Битва кланов</div>
         <RouterLink class="game-page__exit" :to="{ name: $routes.INDEX }">Выход</RouterLink>
       </div>
+      <RouterLink class="game-page__exit" :to="{ name: $routes.EDITOR }">Редактор карты</RouterLink>
       <div class="game-page__controls">
         <button
           type="button"
@@ -17,10 +18,16 @@
         >{{ pauseLabel }}</button>
         <button type="button" @click="restart">Заново</button>
       </div>
+      <div class="game-page__controls">
+        <input v-model.number="mapSize" type="number" min="16" max="160" style="width: 70px" aria-label="Размер карты" />
+        <button type="button" :disabled="!validMapSize(mapSize)" @click="resizeMap">Новая карта</button>
+      </div>
+      <VictorySettings :value="store.state.game.victory" :disabled="phase !== PHASES.READY" @change="store.commit('game/SET_VICTORY',$event)" />
       <div class="game-page__info">
         {{ phaseLabel }} · {{ timeLabel }} <span class="game-page__shortcut">Пробел — пауза</span>
       </div>
 
+      <SaveLoadPanel />
       <div class="game-page__divider"></div>
       <div class="game-page__header">
         <div class="game-page__title">Кланы</div>
@@ -44,15 +51,19 @@
           <span class="game-page__count">{{ row.units }} бойц. · {{ row.buildings }} зд.</span>
         </div>
       </div>
+      <details class="scenario-balances"><summary>Балансы наций</summary>
+        <div v-for="group in groups" :key="group.id">{{ group.name }}: Д {{ group.resources.wood }} · К {{ group.resources.stone }} · Р {{ group.resources.ore }} · З {{ group.resources.gold }}</div>
+      </details>
     </div>
 
     <div v-if="finished" class="game-page__result">
       <div class="game-page__result-title">Игра окончена</div>
       <div v-if="winner" class="game-page__winner">
         <i class="game-page__dot" :style="winnerDotStyle"></i>
-        Победил {{ winner.name }}
+        Победитель: {{ winnerNames }}
       </div>
-      <div v-else class="game-page__winner">Ничья — все кланы уничтожены</div>
+      <div v-else class="game-page__winner">Ничья</div>
+      <StatisticsPanel :groups="groups" :statistics="store.state.game.statistics" />
       <button
         type="button"
         class="game-page__primary"
@@ -69,12 +80,16 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import BuildPanel from '@/components/game/BuildPanel.vue'
+import VictorySettings from '@/components/game/VictorySettings.vue'
+import SaveLoadPanel from '@/components/game/SaveLoadPanel.vue'
+import StatisticsPanel from '@/components/game/StatisticsPanel.vue'
 import GameField from '@/components/game/GameField.vue'
 import MiniMap from '@/components/game/MiniMap.vue'
 import SelectionPanel from '@/components/game/SelectionPanel.vue'
+import { validMapSize } from '@/game/map'
 import { PHASES } from '@/store/game'
 import { isBuilding, isUnit } from '@/game/entities'
 import { useGameEvents } from '@/composables/useGameEvents'
@@ -92,11 +107,18 @@ const PAUSE_LABELS = {
 
 const store = useStore()
 const actions = useGameEvents()
+const currentSize = computed(() => store.state.game.map.bounds.maxX - store.state.game.map.bounds.minX)
+const mapSize = ref(currentSize.value)
+watch(currentSize, size => { mapSize.value = size })
+const resizeMap = () => {
+  if (window.confirm('Начать новую игру на карте другого размера?')) store.dispatch('game/resizeMap', mapSize.value)
+}
 const phase = computed(() => store.state.game.phase)
 const finished = computed(() => phase.value === PHASES.FINISHED)
 const groups = computed(() => store.state.game.groups)
 
 const winner = computed(() => groups.value.find((group) => group.id === store.state.game.winnerGroupId))
+const winnerNames = computed(() => store.state.game.winnerGroupIds.map(id => groups.value.find(g => g.id === id)?.name).filter(Boolean).join(', '))
 const winnerDotStyle = computed(() => ({ background: winner.value?.color }))
 
 // строка группы: сколько осталось бойцов и зданий, выбыла ли группа
@@ -170,6 +192,8 @@ $minimap-width: 168px;
     width: 215px;
     max-width: calc(100vw - #{$gap * 2});
     padding: 8px;
+    max-height: calc(100vh - 170px);
+    overflow-y: auto;
   }
 
   &__header {
