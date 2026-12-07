@@ -1,6 +1,7 @@
 import { distanceToTarget } from './combat.js'
-import { isResource, isWorker, typeOf } from './entities.js'
+import { isBuilt, isResource, isWarehouse, isWorker, typeOf } from './entities.js'
 import { advanceUnit, routeUnit } from './pathfinding.js'
+import { ORDER_TYPES } from './events.js'
 
 const EPS = 1e-9
 const inReach = (unit, target, point = unit) => distanceToTarget(point, target) <= typeOf(unit).size / 2 + 0.85
@@ -35,7 +36,7 @@ export const approach = (map, entities, unit, target, dt) => {
 
 // Один приказ сбора: до заполнения груза или исчерпания месторождения.
 // Прогресс хранится в событии, а груз — в объекте карты; таймеров вне стора нет.
-export const advanceGathering = (map, entities, unit, event, dt) => {
+const collect = (map, entities, unit, event, dt) => {
   const source = entities.find(e => e.id === event.targetId && isResource(e) && e.remaining > 0)
   if (!isWorker(unit) || !source) return true
   const { capacity, gatherRate } = typeOf(unit)
@@ -50,4 +51,69 @@ export const advanceGathering = (map, entities, unit, event, dt) => {
     source.remaining -= amount
   }
   return unit.cargo.amount >= capacity || source.remaining === 0
+}
+
+export const isWorkOrder = (event) => event?.type === ORDER_TYPES.GATHER || event?.type === ORDER_TYPES.DELIVER
+export const canDeliverTo = (unit, building) => isWorker(unit) && isWarehouse(building) && isBuilt(building) && building.hp > 0 && unit.groupId === building.groupId
+
+// Сначала пробуем указанный склад, затем ближайшие доступные свои склады.
+// Если маршрут отсутствует, перебираем альтернативы; повторяем поиск с паузой.
+const chooseWarehouse = (map, entities, unit, event, dt) => {
+  const candidates = entities.filter(e => canDeliverTo(unit, e))
+    .sort((a, b) => (b.id === event.targetId) - (a.id === event.targetId) || Math.hypot(a.x - unit.x, a.y - unit.y) - Math.hypot(b.x - unit.x, b.y - unit.y))
+  const current = candidates.find(e => e.id === event.warehouseId)
+  if (current && (inReach(unit, current) || (unit.workTargetId === current.id && unit.target))) return current
+  event.retryDelay = Math.max(0, (event.retryDelay ?? 0) - dt)
+  if (event.retryDelay > 0) return null
+  stopWorkMovement(unit)
+  for (const candidate of candidates) {
+    if (inReach(unit, candidate)) {
+      event.warehouseId = candidate.id
+      return candidate
+    }
+    if (!map) continue
+    const probe = { ...unit }
+    routeUnit(map, entities, probe, candidate, [], p => inReach(unit, candidate, p))
+    const end = probe.path.at(-1) ?? probe.target
+    if (!end || !inReach(unit, candidate, end)) continue
+    Object.assign(unit, probe, { workTargetId: candidate.id })
+    event.warehouseId = candidate.id
+    return candidate
+  }
+  event.warehouseId = null
+  event.retryDelay = 0.5
+  return null
+}
+
+// Груз поступает на баланс лишь при достижении склада. Никаких таймеров или ссылок
+// на компоненты: состояние очереди, груз и прогресс можно сериализовать.
+export const advanceGathering = (map, entities, unit, event, dt, deliveries) => {
+  if (!isWorker(unit)) return true
+  const source = event.type === ORDER_TYPES.GATHER
+    ? entities.find(e => e.id === event.targetId && isResource(e) && e.remaining > 0) : null
+  const { capacity } = typeOf(unit)
+  const cargo = unit.cargo
+  const mustDeliver = cargo.amount > 0 && (event.delivering || !source || cargo.amount >= capacity || cargo.type !== source.type)
+  if (mustDeliver) {
+    event.delivering = true
+    const warehouse = chooseWarehouse(map, entities, unit, event, dt)
+    if (!warehouse) return false
+    approach(map, entities, unit, warehouse, dt)
+    if (!inReach(unit, warehouse)) return false
+    deliveries.push({ groupId: unit.groupId, unitId: unit.id, warehouseId: warehouse.id, delta: { [cargo.type]: cargo.amount } })
+    unit.cargo = { type: null, amount: 0 }
+    stopWorkMovement(unit)
+    event.delivering = false
+    event.warehouseId = null
+    event.gatherProgress = 0
+    return !source
+  }
+  if (!source) return true
+  const done = collect(map, entities, unit, event, dt)
+  if (done) {
+    event.delivering = true
+    event.gatherProgress = 0
+    stopWorkMovement(unit)
+  }
+  return false
 }

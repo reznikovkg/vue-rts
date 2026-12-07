@@ -132,6 +132,7 @@ const progressStyle = computed(() => ({ width: `${buildPercent.value}%` }))
 
 const orderStatus = computed(() => {
   if (!orders.value.length) return 'Ожидает приказа'
+  if (orders.value[0].type === 'deliver' || orders.value[0].delivering) return 'Доставка / ожидание склада'
   if (orders.value[0].type === 'gather') return 'Добывает / идет к ресурсу'
   return orders.value[0].type === 'attack' ? 'Атакует противника' : 'Перемещается'
 })

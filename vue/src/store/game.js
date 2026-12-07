@@ -6,6 +6,7 @@ import { containsPoint, createSquareMap } from '../game/map.js'
 import { BUILDING_TYPES, canAttack, createBuilding, createUnit, isBuilding, isBuilt, isResource, isUnit, isWorker, typeOf, UNIT_TYPES } from '../game/entities.js'
 import { addOrders, ORDER_TYPES } from '../game/events.js'
 import { advanceFrame } from '../game/frame.js'
+import { canDeliverTo } from '../game/gathering.js'
 import { createGroup } from '../game/groups.js'
 import { changeResources } from '../game/economy.js'
 import { createBase, createBattle, DEFAULT_GROUP_COUNT, planAttacks } from '../game/scenarios.js'
@@ -166,6 +167,19 @@ export default {
       const next = advanceFrame(state.entities, state.events, dt, state.map)
       state.entities = next.entities
       state.events = next.events
+      for (const delivery of next.deliveries) {
+        const group = state.groups.find(item => item.id === delivery.groupId)
+        const resources = group && changeResources(group.resources, delivery.delta)
+        if (resources) group.resources = resources
+        else {
+          // Не теряем груз, если баланс не смог принять поступление.
+          const unit = state.entities.find(item => item.id === delivery.unitId)
+          if (unit) {
+            const [type, amount] = Object.entries(delivery.delta)[0]
+            unit.cargo = { type, amount }
+          }
+        }
+      }
       state.elapsedSeconds += dt
       const aliveIds = new Set(state.entities.map((entity) => entity.id))
       state.selectedIds = state.selectedIds.filter((id) => aliveIds.has(id))
@@ -255,6 +269,12 @@ export default {
           }
         })
       })
+    },
+    deliverSelected: ({ commit, state, getters }, { targetId, append = false }) => {
+      if (state.phase === PHASES.FINISHED) return
+      const target = state.entities.find(entity => entity.id === targetId)
+      const unitIds = getters.getSelected.filter(unit => canDeliverTo(unit, target)).map(unit => unit.id)
+      if (unitIds.length) commit(MUTATIONS.ADD_ORDERS, { unitIds, order: { type: ORDER_TYPES.DELIVER, targetId }, append })
     },
     gatherSelected: ({ commit, state, getters }, { targetId, append = false }) => {
       if (state.phase === PHASES.FINISHED) return

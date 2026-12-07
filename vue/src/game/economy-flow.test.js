@@ -88,7 +88,7 @@ test('добыча идет по dt, на паузе прекращается, �
   commit(MUTATIONS.TICK, 20)
   assert.equal(get(worker.id).cargo.amount, 10)
   assert.equal(get(source.id).remaining, 30)
-  assert.equal(state.events.length, 0)
+  assert.equal(state.events.length, 1) // полный груз ждет склад
 })
 
 test('исчерпанный ресурс исчезает, груз остается у рабочего', () => {
@@ -111,4 +111,44 @@ test('рабочий подходит к ресурсу, не проходя ч�
   }
   assert.equal(get(source.id), undefined)
   assert.equal(get(worker.id).cargo.amount, 4)
+})
+
+
+test('автоматическая доставка, повторная добыча и остаток ресурса', () => {
+  const { state, commit, worker, source, get } = gatherFixture(13, 6)
+  const warehouse = createBuilding('warehouse', -3, 0)
+  const enemyWarehouse = createBuilding('warehouse', 3, 4, 'group2')
+  state.entities.push(warehouse, enemyWarehouse)
+  for (let i = 0; i < 600 && state.events.length; i++) commit(MUTATIONS.TICK, 0.1)
+  assert.equal(state.events.length, 0)
+  assert.equal(get(source.id), undefined)
+  assert.equal(get(worker.id).cargo.amount, 0)
+  assert.equal(state.groups[0].resources.wood, 113)
+  assert.equal(state.groups[1].resources.wood, 100)
+})
+
+test('без готового своего склада груз сохраняется, после постройки доставляется', () => {
+  const { state, commit, worker, source, get } = gatherFixture(2)
+  const warehouse = { ...createBuilding('warehouse', -3, 0), progress: 0 }
+  state.entities.push(createBuilding('warehouse', 3, 4, 'group2'))
+  commit(MUTATIONS.TICK, 2)
+  commit(MUTATIONS.TICK, 1)
+  assert.equal(get(worker.id).cargo.amount, 2)
+  assert.equal(state.groups[0].resources.wood, 100)
+  state.entities.push(warehouse)
+  for (let i = 0; i < 100 && state.events.length; i++) commit(MUTATIONS.TICK, 0.1)
+  assert.equal(state.groups[0].resources.wood, 102)
+  assert.equal(state.events.length, 0)
+})
+
+test('отмена добычи сохраняет груз, ручная доставка завершает приказ', () => {
+  const { state, commit, dispatch, worker, get } = gatherFixture()
+  const warehouse = createBuilding('warehouse', -3, 0)
+  state.entities.push(warehouse)
+  commit(MUTATIONS.TICK, 2)
+  dispatch('deliverSelected', { targetId: warehouse.id })
+  assert.equal(state.events[0].type, ORDER_TYPES.DELIVER)
+  for (let i = 0; i < 100 && state.events.length; i++) commit(MUTATIONS.TICK, 0.1)
+  assert.equal(state.groups[0].resources.wood, 102)
+  assert.equal(get(worker.id).cargo.amount, 0)
 })
