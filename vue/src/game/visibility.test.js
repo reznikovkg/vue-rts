@@ -24,3 +24,18 @@ test('building memory does not reveal hidden construction or destruction until r
   const last=updateVisibility(map,[a,enemy,hidden],groups,next)
   assert.ok(!last.group1.buildings[b.id]); assert.ok(last.group1.buildings[hidden.id])
 })
+
+import game,{MUTATIONS,PHASES} from '../store/game.js'
+import { worldToScreen } from './camera.js'
+test('store separates visible entities, old building memory and selection by observer',()=>{
+  const state=game.state(), a=createUnit('slow',0,0), b=createUnit('slow',30,30,'group2')
+  state.entities=[a,b];state.events=[];state.visibility=updateVisibility(state.map,state.entities,state.groups)
+  assert.deepEqual(game.getters.getVisibleEntities(state).map(e=>e.id),[a.id])
+  state.selectedIds=[a.id]
+  game.mutations[MUTATIONS.SET_BUILD_GROUP](state,'group2')
+  assert.deepEqual(state.selectedIds,[])
+  assert.deepEqual(game.getters.getVisibleEntities(state).map(e=>e.id),[b.id])
+  const p=worldToScreen(state.camera,state.viewport,a)
+  game.actions.selectArea({state,commit:(name,payload)=>game.mutations[name](state,payload)}, {from:{x:p.x-4,y:p.y-4},to:{x:p.x+4,y:p.y+4},visibleOnly:true})
+  assert.deepEqual(state.selectedIds,[])
+})

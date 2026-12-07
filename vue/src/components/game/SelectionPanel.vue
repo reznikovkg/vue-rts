@@ -143,11 +143,11 @@ const attackOptions = computed(() => {
   const units = selected.value.filter(isUnit)
   if (!units.length || finished.value) return []
   return store.state.game.groups
-    .filter((clan) => store.state.game.entities.some(target => target.groupId === clan.id && units.some(unit => canAttack(unit, target, store.state.game.relations))))
+    .filter((clan) => store.getters['game/getVisibleEntities'].some(target => target.groupId === clan.id && units.some(unit => canAttack(unit, target, store.state.game.relations))))
     .map((clan) => ({ id: clan.id, name: clan.name, style: { borderColor: clan.color, color: clan.color } }))
 })
 
-const onAttackGroup = (groupId) => props.actions.attackGroup(groupId)
+const onAttackGroup = (groupId) => props.actions.attackGroup({groupId,visibleOnly:true})
 const onSpawn = (spawnType, count) => props.actions.spawn({ id: entity.value.id, count, type: spawnType })
 const onSelfDestruct = () => props.actions.selfDestruct(entity.value.id)
 </script>

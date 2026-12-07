@@ -93,7 +93,7 @@ watch(() => props.unit.hp, (now, before) => {
   setTimeout(() => (hit.value = false), HIT_TIME)
 })
 
-const findEntity = (id) => store.state.game.entities.find((entity) => entity.id === id)
+const findEntity = (id) => store.getters['game/getVisibleEntities'].find((entity) => entity.id === id)
 
 const attackTarget = computed(() => findEntity(orders.value[0]?.targetId))
 const attackLine = computed(() => attackTarget.value && {
@@ -108,7 +108,8 @@ const finishBox = computed(() => finish.value && {
 // текущий путь в обход зданий, затем точки следующих приказов из очереди
 const routePoints = computed(() => {
   const active = props.unit.activeEventId === orders.value[0]?.id
-  const path = active && props.unit.target ? [props.unit.target, ...props.unit.path] : []
+  const hiddenAttack = orders.value[0]?.type === 'attack' && !findEntity(orders.value[0].targetId)
+  const path = active && props.unit.target && !hiddenAttack ? [props.unit.target, ...props.unit.path] : []
   const queued = orders.value.slice(path.length ? 1 : 0, 8)
     .map((order) => (order.type === 'move' ? order.target : findEntity(order.targetId)))
     .filter(Boolean)

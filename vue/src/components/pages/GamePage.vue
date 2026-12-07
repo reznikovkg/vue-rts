@@ -48,7 +48,7 @@
         >
           <i class="game-page__dot" :style="row.dotStyle"></i>
           <span>{{ row.name }}</span>
-          <span class="game-page__count">{{ row.units }} бойц. · {{ row.buildings }} зд.</span>
+          <span class="game-page__count">{{ row.observed ? `${row.units} бойц. · ${row.buildings} зд.` : `${row.units} бойц. · ${row.buildings} зд. (видно)` }}</span>
         </div>
       </div>
       <details class="scenario-balances"><summary>Балансы наций</summary>
@@ -125,14 +125,16 @@ const winnerDotStyle = computed(() => ({ background: winner.value?.color }))
 
 // строка группы: сколько осталось бойцов и зданий, выбыла ли группа
 const groupRows = computed(() => groups.value.map((group) => {
-  const entities = store.state.game.entities.filter((entity) => entity.groupId === group.id)
+  const observed = group.id === store.state.game.buildGroupId || finished.value
+  const entities = (observed ? store.state.game.entities : store.getters['game/getVisibleEntities']).filter((entity) => entity.groupId === group.id)
   return {
     id: group.id,
     name: group.name,
     dotStyle: { background: group.color },
+    observed,
     units: entities.filter(isUnit).length,
     buildings: entities.filter(isBuilding).length,
-    classes: { 'game-page__group--eliminated': !entities.length },
+    classes: { 'game-page__group--eliminated': observed && !entities.length },
   }
 }))
 

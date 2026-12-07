@@ -233,7 +233,7 @@ export default {
       state.elapsedSeconds += dt
       refreshVisibility(state)
       const aliveIds = new Set(state.entities.map((entity) => entity.id))
-      state.selectedIds = state.selectedIds.filter((id) => aliveIds.has(id))
+      state.selectedIds = state.selectedIds.filter((id) => aliveIds.has(id) && canObserve(observed(state),state.entities.find(e => e.id === id),state.buildGroupId))
       finishIfNeeded(state)
     },
     [MUTATIONS.ADD_ENTITY]: (state, entity) => {
@@ -248,6 +248,7 @@ export default {
       state.placement = placement
     },
     [MUTATIONS.SET_BUILD_GROUP]: (state, groupId) => {
+      if (state.buildGroupId !== groupId) state.selectedIds = []
       state.buildGroupId = groupId
     },
     [MUTATIONS.ADD_GROUP]: (state, group) => {
@@ -284,10 +285,10 @@ export default {
       if (state.entities.some((entity) => entity.id === id)) commit(MUTATIONS.SET_SELECTED, toggleId(state.selectedIds, id))
     },
     // рамка (углы в точках экрана): выбираем персонажей внутри; add (shift) - к уже выбранным
-    selectArea: ({ commit, state }, { from, to, add }) => {
+    selectArea: ({ commit, state }, { from, to, add, visibleOnly = false }) => {
       const rect = toRect(from, to)
       const ids = state.entities
-        .filter((entity) => isUnit(entity) && insideRect(rect, worldToScreen(state.camera, state.viewport, entity)))
+        .filter((entity) => isUnit(entity) && (!visibleOnly || canObserve(observed(state),entity,state.buildGroupId)) && insideRect(rect, worldToScreen(state.camera, state.viewport, entity)))
         .map((entity) => entity.id)
       commit(MUTATIONS.SET_SELECTED, add ? [...new Set([...state.selectedIds, ...ids])] : ids)
     },
@@ -343,10 +344,12 @@ export default {
       commit(MUTATIONS.NEW_GAME, groupCount)
     },
     // выбранные бойцы идут на все объекты клана groupId, ближайшие первыми; старые приказы заменяются
-    attackGroup: ({ commit, state, getters }, groupId) => {
+    attackGroup: ({ commit, state, getters }, payload) => {
+      const groupId = typeof payload === 'string' ? payload : payload.groupId
+      const visibleOnly = typeof payload === 'object' && payload.visibleOnly
       if (state.phase === PHASES.FINISHED) return
-      const units = getters.getSelected.filter((unit) => isUnit(unit) && state.entities.some(target => target.groupId === groupId && canAttack(unit, target, state.relations)))
-      const targets = state.entities.filter((entity) => entity.groupId === groupId && entity.hp > 0)
+      const targets = state.entities.filter((entity) => entity.groupId === groupId && entity.hp > 0 && (!visibleOnly || canObserve(observed(state),entity,state.buildGroupId)))
+      const units = getters.getSelected.filter(unit => targets.some(target => canAttack(unit,target,state.relations)))
       if (!units.length || !targets.length) return
       const next = planAttacks(state.events, state.nextEventId, units, targets, false, state.relations)
       commit(MUTATIONS.SET_ORDERS, { ...next, unitIds: units.map((unit) => unit.id) })
