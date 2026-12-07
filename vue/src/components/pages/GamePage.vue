@@ -63,6 +63,7 @@
         Победитель: {{ winnerNames }}
       </div>
       <div v-else class="game-page__winner">Ничья</div>
+      <StatisticsPanel :groups="groups" :statistics="store.state.game.statistics" />
       <button
         type="button"
         class="game-page__primary"
@@ -84,6 +85,7 @@ import { useStore } from 'vuex'
 import BuildPanel from '@/components/game/BuildPanel.vue'
 import VictorySettings from '@/components/game/VictorySettings.vue'
 import SaveLoadPanel from '@/components/game/SaveLoadPanel.vue'
+import StatisticsPanel from '@/components/game/StatisticsPanel.vue'
 import GameField from '@/components/game/GameField.vue'
 import MiniMap from '@/components/game/MiniMap.vue'
 import SelectionPanel from '@/components/game/SelectionPanel.vue'

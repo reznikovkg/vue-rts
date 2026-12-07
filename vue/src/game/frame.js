@@ -5,7 +5,8 @@ import { canAttack, isBuilding, isBuilt, isUnit, stepToTarget, typeOf } from './
 import { ORDER_TYPES, removeOrder } from './events.js'
 import { advanceUnit, routeUnit } from './pathfinding.js'
 
-export const advanceFrame = (entities, events, dt, map) => {
+export const advanceFrame = (entities, events, dt, map, relations) => {
+  const kills = []
   let nextEntities = entities.map((entity) => ({ ...entity }))
   let nextEvents = events.map((event) => ({ ...event }))
   const byId = new Map(nextEntities.map((entity) => [entity.id, entity]))
@@ -60,7 +61,7 @@ export const advanceFrame = (entities, events, dt, map) => {
   })
 
   // Движение и бой рассчитываются в одной симуляции, а не в SVG-компонентах.
-  nextEntities = advanceBattle(nextEntities, dt, map)
+  nextEntities = advanceBattle(nextEntities, dt, map, relations, kill => kills.push(kill))
   const aliveIds = new Set(nextEntities.map((entity) => entity.id))
   nextEvents = nextEvents.filter((event) => aliveIds.has(event.unitId))
 
@@ -97,5 +98,5 @@ export const advanceFrame = (entities, events, dt, map) => {
 
   nextEntities.filter(isUnit).forEach((unit) => delete unit.remainingTime)
 
-  return { entities: nextEntities, events: nextEvents }
+  return { entities: nextEntities, events: nextEvents, kills }
 }

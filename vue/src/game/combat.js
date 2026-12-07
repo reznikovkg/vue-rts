@@ -16,7 +16,7 @@ export const distanceToTarget = (unit, target) => {
 }
 
 // шаг симуляции: движение и атака зависят от dt, а не от частоты кадров
-export const advanceBattle = (entities, dt, map) => {
+export const advanceBattle = (entities, dt, map, relations, onKill = () => {}) => {
   const byId = new Map(entities.map((entity) => [entity.id, entity]))
 
   entities.filter(isUnit).forEach((unit) => {
@@ -77,6 +77,7 @@ export const advanceBattle = (entities, dt, map) => {
       enemy.hp = Math.max(0, enemy.hp - stats.attack)
       unit.attackCooldown += 1 / stats.attackSpeed
       if (enemy.hp === 0) {
+        onKill({ groupId: unit.groupId, targetId: enemy.id, kind: enemy.kind })
         unit.attackTargetId = null
         unit.attackCooldown = 0
       }

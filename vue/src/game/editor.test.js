@@ -131,3 +131,30 @@ test('сохранение восстанавливает активный ма�
   removeGame(disk,1); assert.equal(listSaves(disk)[0].occupied,false)
   assert.throws(() => validateSnapshot({...createSnapshot(state),version:999}))
 })
+
+import { createStatistics, recordFrameStatistics } from './statistics.js'
+import { advanceFrame } from './frame.js'
+test('статистика засчитывает последний удар, доставку, сбрасывается и сохраняется', () => {
+  const state = game.state()
+  const attacker = createUnit('fast',0,0,'group1')
+  const victim = {...createUnit('slow',.8,0,'group2'),hp:1}
+  const house = {...createBuilding('house',2,0,'group2'),hp:1}
+  state.entities = [attacker,victim,house]
+  let queue = addOrders([],1,[attacker.id],{type:ORDER_TYPES.ATTACK,targetId:victim.id})
+  queue = addOrders(queue.events,queue.nextEventId,[attacker.id],{type:ORDER_TYPES.ATTACK,targetId:house.id},true)
+  Object.assign(state,queue,{phase:'running',map:createEmptySquareMap(40)})
+  game.mutations.TICK(state,.1)
+  assert.equal(state.statistics.group1.unitsDestroyed,1)
+  for (let i=0;i<20 && state.phase==='running';i++) game.mutations.TICK(state,.1)
+  assert.equal(state.statistics.group1.buildingsDestroyed,1)
+  assert.equal(state.phase,'finished')
+  recordFrameStatistics(state.statistics,[],[{groupId:'group1',delta:{wood:10,gold:3}}])
+  assert.equal(state.statistics.group1.resources.wood,10)
+  assert.equal(state.statistics.group2.resources.wood,0)
+  const snap = createSnapshot(state)
+  game.mutations.NEW_GAME(state,2)
+  assert.deepEqual(state.statistics,createStatistics(state.groups))
+  game.mutations.RESTORE_GAME(state,snap)
+  assert.equal(state.statistics.group1.resources.gold,3)
+  assert.equal(state.statistics.group1.unitsDestroyed,1)
+})

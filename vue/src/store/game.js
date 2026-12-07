@@ -14,6 +14,7 @@ import { assignSlots, formationSlots, insideRect, toggleId, toRect } from '../ga
 import { findSpawnPoint } from '../game/spawn.js'
 import { createScenarioBattle } from '../game/scenario-library.js'
 import { validateSnapshot } from '../game/game-saves.js'
+import { createStatistics, addStatisticsGroup, recordFrameStatistics } from '../game/statistics.js'
 
 const MAP_SIZE = 120
 const byDepth = (a, b) => a.x + a.y - (b.x + b.y)
@@ -81,13 +82,15 @@ const resetUnits = (state, unitIds) => {
   })
 }
 
-const map = createSquareMap(MAP_SIZE)
-
 export default {
   namespaced: true,
-  state: () => ({
-    map: createSquareMap(MAP_SIZE),
-    ...createBattle(map), // кланы, все объекты карты и подготовленные очереди
+  state: () => {
+    const map = createSquareMap(MAP_SIZE)
+    const battle = createBattle(map)
+    return {
+    map,
+    ...battle, // кланы, все объекты карты и подготовленные очереди
+    statistics: createStatistics(battle.groups),
     scenario: null,
     victory: { ...DEFAULT_VICTORY },
     winnerGroupIds: [],
@@ -99,7 +102,8 @@ export default {
     viewport: { width: 0, height: 0 },
     placement: null,
     buildGroupId: 'group1',
-  }),
+    }
+  },
   getters: {
     getMap: (state) => state.map,
     getUnits: (state) => state.entities.filter(isUnit).sort(byDepth),
@@ -168,18 +172,21 @@ export default {
         placement: null,
         buildGroupId: state.scenario?.groups[0]?.id ?? 'group1',
       })
+      state.statistics = createStatistics(state.groups)
     },
     [MUTATIONS.LOAD_SCENARIO]: (state, draft) => {
       const battle = createScenarioBattle(draft)
       Object.assign(state, battle, {
         phase: PHASES.READY, winnerGroupId: null, winnerGroupIds: [], elapsedSeconds: 0, selectedIds: [],
         camera: createCamera(), placement: null, buildGroupId: battle.groups[0].id,
+        statistics: createStatistics(battle.groups),
       })
     },
     [MUTATIONS.RESTORE_GAME]: (state, snapshot) => {
       const restored = validateSnapshot(snapshot)
       ensureNextEntityId(restored.nextEntityId)
       Object.assign(state, restored.state) // сохраняем текущий viewport
+      state.statistics = restored.state.statistics ?? createStatistics(state.groups)
     },
     [MUTATIONS.SET_VICTORY]: (state, settings) => {
       if (state.phase !== PHASES.READY) return
@@ -191,9 +198,10 @@ export default {
     },
     [MUTATIONS.TICK]: (state, dt) => {
       if (state.phase !== PHASES.RUNNING || !Number.isFinite(dt) || dt <= 0) return
-      const next = advanceFrame(state.entities, state.events, dt, state.map)
+      const next = advanceFrame(state.entities, state.events, dt, state.map, state.relations)
       state.entities = next.entities
       state.events = next.events
+      recordFrameStatistics(state.statistics, next.kills, next.deliveries)
       state.elapsedSeconds += dt
       const aliveIds = new Set(state.entities.map((entity) => entity.id))
       state.selectedIds = state.selectedIds.filter((id) => aliveIds.has(id))
@@ -214,6 +222,7 @@ export default {
     },
     [MUTATIONS.ADD_GROUP]: (state, group) => {
       state.groups = [...state.groups, group]
+      addStatisticsGroup(state.statistics, group.id)
     },
   },
   actions: {
