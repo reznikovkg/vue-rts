@@ -17,11 +17,11 @@ export const distanceToTarget = (unit, target) => {
 }
 
 // шаг симуляции: движение и атака зависят от dt, а не от частоты кадров
-export const advanceBattle = (entities, dt, map, relations, onKill = () => {}) => {
+export const advanceBattle = (entities, dt, map, relations, onKill = () => {}, workingIds = new Set()) => {
   const byId = new Map(entities.map((entity) => [entity.id, entity]))
 
   entities.filter(isUnit).forEach((unit) => {
-    if (unit.hp <= 0) return
+    if (unit.hp <= 0 || workingIds.has(unit.id)) return
 
     // свободное перемещение без приказа атаковать
     if (unit.attackTargetId === null) {

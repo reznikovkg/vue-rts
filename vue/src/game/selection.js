@@ -1,5 +1,5 @@
 // множественное выделение: рамка на экране и строй, в который встает группа
-import { isBuilding, isUnit, UNIT_TYPES } from './entities.js'
+import { isBuilding, isResource, isUnit, UNIT_TYPES } from './entities.js'
 import { canUseUnitTerrain, isClearOfEntity } from './placement.js'
 
 // рамка меньше этого (в пикселях) - это не рамка, а просто клик
@@ -25,7 +25,7 @@ export const toggleId = (ids, id) => (ids.includes(id) ? ids.filter((i) => i !==
 
 // точка не в здании (с запасом на радиус персонажа)
 const isFreeOfBuildings = (entities, p, radius, unitType) =>
-  entities.filter(isBuilding).every((b) => isClearOfEntity(p, radius, b, unitType))
+  entities.filter(e => isBuilding(e) || isResource(e)).every((b) => isClearOfEntity(p, radius, b, unitType))
 
 // где персонаж будет стоять: идущий - в конце пути, стоящий - там, где он сейчас
 const restPoint = (unit) => unit.path[unit.path.length - 1] ?? unit.target ?? unit

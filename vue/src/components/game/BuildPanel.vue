@@ -24,7 +24,8 @@
         class="build-panel__item"
         :class="item.classes"
         :style="item.style"
-        :disabled="finished"
+        :disabled="finished || !item.affordable"
+        :title="item.cost"
         @click="onBuildClick(item.key)"
       >
         <!-- значок цвета выбранного клана: кубик здания или корпус лодки -->
@@ -42,6 +43,7 @@
         </svg>
         <span class="build-panel__name">{{ item.name }}</span>
         <span class="build-panel__size">{{ item.size }}</span>
+        <small class="build-panel__cost">{{ item.cost }}</small>
       </button>
     </template>
 
@@ -55,7 +57,8 @@
 <script setup>
 import { computed } from 'vue'
 import { useStore } from 'vuex'
-import { BUILDING_TYPES, UNIT_TYPES } from '@/game/entities'
+import { BUILDING_TYPES } from '@/game/entities'
+import { BUILDING_COSTS, canAfford, formatCost } from '@/game/economy'
 import { colorOf } from '@/game/groups'
 import { PHASES } from '@/store/game'
 
@@ -73,6 +76,8 @@ const placement = computed(() => store.getters['game/getPlacement'])
 const toItem = (key, type) => ({
   key,
   name: type.name,
+  cost: formatCost(BUILDING_COSTS[key]),
+  affordable: canAfford(buildGroup.value?.resources, BUILDING_COSTS[key]),
   ship: !!type.ship,
   size: type.ship ? type.size : `${type.size}×${type.size}`,
   classes: { 'build-panel__item--active': placement.value?.type === key },
@@ -83,10 +88,6 @@ const sections = computed(() => [
   {
     title: 'Здания',
     items: Object.entries(BUILDING_TYPES).map(([key, type]) => toItem(key, type)),
-  },
-  {
-    title: 'Лодки',
-    items: Object.entries(UNIT_TYPES).filter(([, type]) => type.ship).map(([key, type]) => toItem(key, type)),
   },
 ])
 
@@ -105,6 +106,8 @@ const onBuildClick = (key) => props.actions.startPlacement(key)
   width: 140px;
   padding: 7px;
 
+  &__cost { flex-basis: 100%; font-size: 10px; text-align: left; }
+
   &__title {
     @include ui.title;
     margin-top: 4px;
@@ -115,6 +118,7 @@ const onBuildClick = (key) => props.actions.startPlacement(key)
   }
 
   &__item {
+    flex-wrap: wrap;
     @include ui.button;
     display: flex;
     align-items: center;

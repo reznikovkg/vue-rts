@@ -1,6 +1,8 @@
 // Один кадр: берём состояние карты и текущие события, применяем приказы и
 // возвращаем новое состояние. Компоненты ничего не рассчитывают сами.
 import { advanceBattle } from './combat.js'
+import { advanceGathering, isWorkOrder, stopWorkMovement } from './gathering.js'
+import { isResource } from './entities.js'
 import { canAttack, isBuilding, isBuilt, isUnit, stepToTarget, typeOf } from './entities.js'
 import { ORDER_TYPES, removeOrder } from './events.js'
 import { advanceUnit, routeUnit } from './pathfinding.js'
@@ -9,6 +11,7 @@ export const advanceFrame = (entities, events, dt, map, relations) => {
   const kills = []
   let nextEntities = entities.map((entity) => ({ ...entity }))
   let nextEvents = events.map((event) => ({ ...event }))
+  const deliveries = []
   const byId = new Map(nextEntities.map((entity) => [entity.id, entity]))
   const firstOrder = (unit) => nextEvents.find((event) => event.unitId === unit.id)
   const finish = (event) => (nextEvents = removeOrder(nextEvents, event.id))
@@ -31,6 +34,10 @@ export const advanceFrame = (entities, events, dt, map, relations) => {
       if (map) {
         if (unit.activeEventId !== event.id) routeUnit(map, nextEntities, unit, event.target, event.groupIds)
       } else unit.target = { ...event.target }
+      unit.attackTargetId = null
+      unit.attackCooldown = 0
+    } else if (isWorkOrder(event)) {
+      if (unit.activeEventId !== event.id) stopWorkMovement(unit)
       unit.attackTargetId = null
       unit.attackCooldown = 0
     } else if (event?.type === ORDER_TYPES.ATTACK) {
@@ -61,7 +68,8 @@ export const advanceFrame = (entities, events, dt, map, relations) => {
   })
 
   // Движение и бой рассчитываются в одной симуляции, а не в SVG-компонентах.
-  nextEntities = advanceBattle(nextEntities, dt, map, relations, kill => kills.push(kill))
+  const workingIds = new Set(nextEntities.filter(isUnit).filter(unit => isWorkOrder(firstOrder(unit))).map(unit => unit.id))
+  nextEntities = advanceBattle(nextEntities, dt, map, relations, kill => kills.push(kill), workingIds)
   const aliveIds = new Set(nextEntities.map((entity) => entity.id))
   nextEvents = nextEvents.filter((event) => aliveIds.has(event.unitId))
 
@@ -69,6 +77,14 @@ export const advanceFrame = (entities, events, dt, map, relations) => {
     const event = firstOrder(unit)
     if (!event) return
 
+    if (isWorkOrder(event)) {
+      if (advanceGathering(map, nextEntities, unit, event, dt, deliveries)) {
+        stopWorkMovement(unit)
+        finish(event)
+        activate(unit)
+      }
+      return
+    }
     if (event.type === ORDER_TYPES.ATTACK) {
       // Атака завершается, когда цель погибла или перестала быть доступна.
       if (!canAttack(unit, nextEntities.find((entity) => entity.id === event.targetId), relations)) {
@@ -98,5 +114,6 @@ export const advanceFrame = (entities, events, dt, map, relations) => {
 
   nextEntities.filter(isUnit).forEach((unit) => delete unit.remainingTime)
 
-  return { entities: nextEntities, events: nextEvents, kills }
+  nextEntities = nextEntities.filter(entity => !isResource(entity) || entity.remaining > 0)
+  return { entities: nextEntities, events: nextEvents, deliveries, kills }
 }

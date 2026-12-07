@@ -3,10 +3,12 @@
 
 import { cameraMatrix, createCamera, panCamera, screenToWorld, worldToScreen, zoomCamera } from '../game/camera.js'
 import { containsPoint, createSquareMap, validMapSize } from '../game/map.js'
-import { BUILDING_TYPES, canAttack, createBuilding, createUnit, ensureNextEntityId, isBuilding, isBuilt, isUnit, typeOf, UNIT_TYPES } from '../game/entities.js'
+import { BUILDING_TYPES, canAttack, createBuilding, createUnit, ensureNextEntityId, isBuilding, isBuilt, isMarket, isResource, isUnit, isWorker, typeOf, UNIT_TYPES } from '../game/entities.js'
 import { addOrders, ORDER_TYPES } from '../game/events.js'
 import { advanceFrame } from '../game/frame.js'
+import { canDeliverTo } from '../game/gathering.js'
 import { createGroup } from '../game/groups.js'
+import { BUILDING_COSTS, UNIT_COSTS, canAfford, changeResources, costDelta, exchangeResources } from '../game/economy.js'
 import { changeRelation } from '../game/diplomacy.js'
 import { RELATIONS } from '../game/relations.js'
 import { updateVisibility, canObserve, rememberedBuildings } from '../game/visibility.js'
@@ -61,6 +63,8 @@ export const MUTATIONS = {
   SET_PLACEMENT: 'SET_PLACEMENT',
   SET_BUILD_GROUP: 'SET_BUILD_GROUP',
   ADD_GROUP: 'ADD_GROUP',
+  CHANGE_RESOURCES: 'CHANGE_RESOURCES',
+  EXCHANGE_RESOURCES: 'EXCHANGE_RESOURCES',
   CHANGE_RELATION: 'CHANGE_RELATION',
 }
 
@@ -137,6 +141,7 @@ export default {
     isSelected: (state) => (id) => state.selectedIds.includes(id),
     getUnitEvents: (state) => (id) => state.events.filter((event) => event.unitId === id),
     getGroup: (state) => (id) => state.groups.find((group) => group.id === id),
+    getResources: (state) => (groupId) => state.groups.find((group) => group.id === groupId)?.resources ?? null,
     getRemainingGroups: (state) => remainingGroups(state.entities),
     getCameraMatrix: (state) => cameraMatrix(state.camera, state.viewport),
     toScreen: (state) => (point) => worldToScreen(state.camera, state.viewport, point),
@@ -144,7 +149,8 @@ export default {
     isPlacementValid: (state) => {
       const placement = state.placement
       if (!placement || placement.x === null || state.phase === PHASES.FINISHED) return false
-      return canPlaceBuilding(state.map, state.entities, placement.type, placement)
+      const resources = state.groups.find(group => group.id === state.buildGroupId)?.resources
+      return canAfford(resources, BUILDING_COSTS[placement.type]) && canPlaceBuilding(state.map, state.entities, placement.type, placement)
     },
   },
   mutations: {
@@ -202,7 +208,9 @@ export default {
         phase: PHASES.READY, winnerGroupId: null, winnerGroupIds: [], elapsedSeconds: 0, selectedIds: [],
         camera: createCamera(), placement: null, buildGroupId: battle.groups[0].id,
         statistics: createStatistics(battle.groups),
+        relations: {}, diplomacyMessage: '', visibility: {},
       })
+      refreshVisibility(state)
     },
     [MUTATIONS.RESTORE_GAME]: (state, snapshot) => {
       const restored = validateSnapshot(snapshot)
@@ -229,7 +237,24 @@ export default {
       const next = advanceFrame(state.entities, state.events, dt, state.map, state.relations)
       state.entities = next.entities
       state.events = next.events
-      recordFrameStatistics(state.statistics, next.kills, next.deliveries)
+      const acceptedDeliveries = []
+      for (const delivery of next.deliveries) {
+        const group = state.groups.find(item => item.id === delivery.groupId)
+        const resources = group && changeResources(group.resources, delivery.delta)
+        if (resources) {
+          group.resources = resources
+          acceptedDeliveries.push(delivery)
+        }
+        else {
+          // Не теряем груз, если баланс не смог принять поступление.
+          const unit = state.entities.find(item => item.id === delivery.unitId)
+          if (unit) {
+            const [type, amount] = Object.entries(delivery.delta)[0]
+            unit.cargo = { type, amount }
+          }
+        }
+      }
+      recordFrameStatistics(state.statistics, next.kills, acceptedDeliveries)
       state.elapsedSeconds += dt
       refreshVisibility(state)
       const aliveIds = new Set(state.entities.map((entity) => entity.id))
@@ -250,6 +275,20 @@ export default {
     [MUTATIONS.SET_BUILD_GROUP]: (state, groupId) => {
       if (state.buildGroupId !== groupId) state.selectedIds = []
       state.buildGroupId = groupId
+    },
+    [MUTATIONS.CHANGE_RESOURCES]: (state, { groupId, delta }) => {
+      const group = state.groups.find((item) => item.id === groupId)
+      if (!group) return
+      const resources = changeResources(group.resources, delta)
+      if (resources) group.resources = resources
+    },
+    [MUTATIONS.EXCHANGE_RESOURCES]: (state, { id, from, to, amount }) => {
+      if (state.phase === PHASES.FINISHED) return
+      const market = state.entities.find(e => e.id === id && isMarket(e) && isBuilt(e) && e.hp > 0)
+      if (!market) return
+      const group = state.groups.find(g => g.id === market.groupId)
+      const resources = group && exchangeResources(group.resources, from, to, amount)
+      if (resources) group.resources = resources
     },
     [MUTATIONS.ADD_GROUP]: (state, group) => {
       state.groups = [...state.groups, group]
@@ -322,6 +361,22 @@ export default {
         })
       })
     },
+    exchangeResources: ({ commit }, options) => {
+      commit(MUTATIONS.EXCHANGE_RESOURCES, options)
+    },
+    deliverSelected: ({ commit, state, getters }, { targetId, append = false }) => {
+      if (state.phase === PHASES.FINISHED) return
+      const target = state.entities.find(entity => entity.id === targetId)
+      const unitIds = getters.getSelected.filter(unit => canDeliverTo(unit, target)).map(unit => unit.id)
+      if (unitIds.length) commit(MUTATIONS.ADD_ORDERS, { unitIds, order: { type: ORDER_TYPES.DELIVER, targetId }, append })
+    },
+    gatherSelected: ({ commit, state, getters }, { targetId, append = false }) => {
+      if (state.phase === PHASES.FINISHED) return
+      const source = state.entities.find(entity => entity.id === targetId && isResource(entity) && entity.remaining > 0)
+      if (!source) return
+      const unitIds = getters.getSelected.filter(isWorker).map(unit => unit.id)
+      if (unitIds.length) commit(MUTATIONS.ADD_ORDERS, { unitIds, order: { type: ORDER_TYPES.GATHER, targetId }, append })
+    },
     attackSelected: ({ commit, state, getters }, { targetId, append = false }) => {
       if (state.phase === PHASES.FINISHED) return
       const enemy = state.entities.find((entity) => entity.id === targetId)
@@ -388,7 +443,7 @@ export default {
     },
     // нажали кнопку здания: начинаем стройку, а если это здание уже строим - отменяем
     startPlacement: ({ commit, state }, type) => {
-      if (state.phase === PHASES.FINISHED) return
+      if (state.phase === PHASES.FINISHED || !Object.hasOwn(BUILDING_TYPES, type)) return
       commit(MUTATIONS.SET_PLACEMENT, state.placement?.type === type ? null : { type, x: null, y: null })
     },
     movePlacement: ({ commit, state }, screenPoint) => {
@@ -403,10 +458,10 @@ export default {
     placeBuilding: ({ commit, state, getters }, { keep = false } = {}) => {
       if (state.phase === PHASES.FINISHED || !getters.isPlacementValid) return
       const { type, x, y } = state.placement
-      // корабль появляется сразу, здание начинает строиться с нуля
-      const entity = UNIT_TYPES[type]?.ship
-        ? createUnit(type, x, y, state.buildGroupId)
-        : { ...createBuilding(type, x, y, state.buildGroupId, type === 'shipyard' ? shipyardDirection(state.map, { x, y }) : undefined), progress: 0 }
+      const group = state.groups.find(item => item.id === state.buildGroupId)
+      if (!canAfford(group?.resources, BUILDING_COSTS[type])) return
+      const entity = { ...createBuilding(type, x, y, state.buildGroupId, type === 'shipyard' ? shipyardDirection(state.map, { x, y }) : undefined), progress: 0 }
+      commit(MUTATIONS.CHANGE_RESOURCES, { groupId: group.id, delta: costDelta(BUILDING_COSTS[type]) })
       commit(MUTATIONS.ADD_ENTITY, entity)
       if (!keep) commit(MUTATIONS.SET_PLACEMENT, null)
     },
@@ -419,9 +474,12 @@ export default {
       const types = Array.isArray(spawns) ? spawns : spawns ? [spawns] : []
       const unitType = type ?? types[0]
       if (!types.includes(unitType)) return
+      const group = state.groups.find(item => item.id === building.groupId)
+      if (!canAfford(group?.resources, UNIT_COSTS[unitType], count)) return
       for (let n = 0; n < count; n++) {
         const point = findSpawnPoint(state.map, state.entities, building, unitType)
         if (!point) return
+        commit(MUTATIONS.CHANGE_RESOURCES, { groupId: group.id, delta: costDelta(UNIT_COSTS[unitType]) })
         commit(MUTATIONS.ADD_ENTITY, createUnit(unitType, point.x, point.y, building.groupId))
       }
     },

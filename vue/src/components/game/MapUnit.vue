@@ -95,7 +95,7 @@ watch(() => props.unit.hp, (now, before) => {
 
 const findEntity = (id) => store.getters['game/getVisibleEntities'].find((entity) => entity.id === id)
 
-const attackTarget = computed(() => findEntity(orders.value[0]?.targetId))
+const attackTarget = computed(() => orders.value[0]?.type === 'attack' ? findEntity(orders.value[0].targetId) : null)
 const attackLine = computed(() => attackTarget.value && {
   x1: props.unit.x, y1: props.unit.y, x2: attackTarget.value.x, y2: attackTarget.value.y,
 })

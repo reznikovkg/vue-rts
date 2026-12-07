@@ -49,11 +49,13 @@
           <i class="game-page__dot" :style="row.dotStyle"></i>
           <span>{{ row.name }}</span>
           <span class="game-page__count">{{ row.observed ? `${row.units} бойц. · ${row.buildings} зд.` : `${row.units} бойц. · ${row.buildings} зд. (видно)` }}</span>
+          <div class="game-page__resources" aria-label="Ресурсы клана">
+            <span v-for="(label, type) in RESOURCE_TYPES" :key="type">
+              {{ label }}: {{ row.resources[type] }}
+            </span>
+          </div>
         </div>
       </div>
-      <details class="scenario-balances"><summary>Балансы наций</summary>
-        <div v-for="group in groups" :key="group.id">{{ group.name }}: Д {{ group.resources.wood }} · К {{ group.resources.stone }} · Р {{ group.resources.ore }} · З {{ group.resources.gold }}</div>
-      </details>
       <DiplomacyPanel />
     </div>
 
@@ -94,6 +96,7 @@ import SelectionPanel from '@/components/game/SelectionPanel.vue'
 import { validMapSize } from '@/game/map'
 import { PHASES } from '@/store/game'
 import { isBuilding, isUnit } from '@/game/entities'
+import { RESOURCE_TYPES } from '@/game/economy'
 import { useGameEvents } from '@/composables/useGameEvents'
 
 const PHASE_LABELS = {
@@ -130,6 +133,7 @@ const groupRows = computed(() => groups.value.map((group) => {
   return {
     id: group.id,
     name: group.name,
+    resources: group.resources,
     dotStyle: { background: group.color },
     observed,
     units: entities.filter(isUnit).length,
@@ -260,20 +264,31 @@ $minimap-width: 168px;
   }
 
   &__groups {
-    max-height: 150px;
+    max-height: 220px;
     overflow-y: auto;
   }
 
   &__group {
-    display: flex;
+    display: grid;
+    grid-template-columns: 11px minmax(0, 1fr) auto;
     align-items: center;
-    gap: 6px;
-    padding: 2px 0;
+    gap: 3px 6px;
+    padding: 5px 0;
+    border-bottom: 1px solid ui.$border;
 
     &--eliminated {
       opacity: 0.4;
       text-decoration: line-through;
     }
+  }
+
+  &__resources {
+    grid-column: 2 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 6px;
+    color: ui.$muted;
+    font-size: 11px;
   }
 
   &__dot {

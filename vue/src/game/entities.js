@@ -11,6 +11,7 @@ export const KINDS = { UNIT: 'unit', BUILDING: 'building', RESOURCE: 'resource' 
 
 // водным типам пока заданы базовые боевые характеристики медленного персонажа
 export const UNIT_TYPES = {
+  worker: { name: 'Рабочий', maxHp: 60, attack: 0, attackSpeed: 0, speed: 3, size: 0.8, color: '#caa06a', terrain: TERRAIN_TYPES.LAND, capacity: 10, gatherRate: 1 },
   archer: { name: 'Лучник', maxHp: 70, attack: 12, attackSpeed: 1, speed: 2.5, size: 0.8, color: '#87a45b', terrain: TERRAIN_TYPES.LAND, attackRange: 4 },
   slow: { name: 'Оборотень', maxHp: 120, attack: 18, attackSpeed: 1, speed: 1.5, size: 0.8, color: '#3d6fb8', terrain: TERRAIN_TYPES.LAND },
   fast: { name: 'Вампир', maxHp: 75, attack: 11, attackSpeed: 2, speed: 7, size: 0.8, color: '#b8432f', terrain: TERRAIN_TYPES.LAND },
@@ -25,8 +26,10 @@ export const UNIT_TYPES = {
 // новым зданиям пока задано базовое здоровье дома
 // height - высота стен в клетках (для объемной картинки), buildTime - секунды стройки
 export const BUILDING_TYPES = {
+  market: { name: 'Рынок', maxHp: 180, size: 2, height: 1.1, buildTime: 3, color: '#b58c52', market: true },
+  warehouse: { name: 'Склад', maxHp: 200, size: 2, height: 0.9, buildTime: 2, color: '#92734a', storage: true },
   tower: { name: 'Вышка', maxHp: 160, size: 1, height: 2.2, buildTime: 2, color: '#6f7d5c' },
-  house: { name: 'Хижина', maxHp: 160, size: 2, height: 1, buildTime: 2, color: '#8a6d4b' },
+  house: { name: 'Хижина', maxHp: 160, size: 2, height: 1, buildTime: 2, color: '#8a6d4b', spawns: 'worker' },
   barracks: { name: 'Логово', maxHp: 160, size: 3, height: 1.3, buildTime: 3, color: '#6b5b7b', spawns: ['slow', 'archer'] },
   castle: { name: 'Особняк', maxHp: 400, size: 4, height: 2.4, buildTime: 5, color: '#7d7f86', spawns: 'fast' },
   shipyard: { name: 'Лодочный сарай', maxHp: 160, size: 6, height: 0.8, buildTime: 4, color: '#96724e', spawns: ['boat', 'ship', 'largeShip'] },
@@ -57,6 +60,7 @@ export const createUnit = (type, x, y, groupId = 'group1') => ({
   target: null, path: [], repathDelay: 0,
   attackTargetId: null, // id цели для атаки
   attackCooldown: 0, // секунды до следующего удара
+  ...(UNIT_TYPES[type].capacity ? { cargo: { type: null, amount: 0 } } : {}),
 })
 
 export const createBuilding = (type, x, y, groupId = 'group1', direction = 'east') => ({
@@ -79,7 +83,13 @@ export const isUnit = (entity) => entity.kind === KINDS.UNIT
 export const isBuilding = (entity) => entity.kind === KINDS.BUILDING
 
 // здание достроено: у стартовых зданий progress нет, они готовы сразу
+export const isMarket = (entity) => !!entity && isBuilding(entity) && !!BUILDING_TYPES[entity.type].market
+
+export const isWarehouse = (entity) => !!entity && isBuilding(entity) && !!BUILDING_TYPES[entity.type].storage
+
 export const isBuilt = (entity) => (entity.progress ?? 1) >= 1
+
+export const isWorker = (entity) => !!entity && isUnit(entity) && !!UNIT_TYPES[entity.type].capacity
 
 // атаковать можно только живого противника, будь то персонаж или здание
 export const canAttack = (unit, target, relations) =>

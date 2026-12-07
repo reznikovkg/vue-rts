@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createStore } from 'vuex'
 import { useGameEvents } from '../composables/useGameEvents.js'
 import game, { MUTATIONS, PHASES } from '../store/game.js'
-import { createBuilding, createUnit, isUnit, typeOf, UNIT_TYPES, BUILDING_TYPES } from './entities.js'
+import { createBuilding, createUnit, isResource, isUnit, typeOf, UNIT_TYPES, BUILDING_TYPES } from './entities.js'
 import { worldToScreen } from './camera.js'
 import { canPlaceUnit } from './placement.js'
 
@@ -154,14 +154,16 @@ test('все готовые сценарии автоматически доиг
     for (let i = 0; i < 3000 && state.phase !== PHASES.FINISHED; i++) commit(MUTATIONS.TICK, 0.1)
     assert.equal(state.phase, PHASES.FINISHED, `${groupCount} кланов`)
     assert.ok(state.winnerGroupId)
-    assert.equal(new Set(state.entities.map((entity) => entity.groupId)).size, 1)
-    assert.ok(state.entities.every((entity) => entity.groupId === state.winnerGroupId))
+    assert.equal(new Set(state.entities.filter(e => !isResource(e)).map((entity) => entity.groupId)).size, 1)
+    assert.ok(state.entities.filter(e => !isResource(e)).every((entity) => entity.groupId === state.winnerGroupId))
   }
 })
 
 test('здания строятся для выбранной группы, персонажи наследуют группу и здоровье', () => {
   const { state, dispatch } = createTestStore()
   dispatch('setBuildGroup', 'group2')
+  // Этот тест проверяет размещение всех типов, а не ограничения бюджета.
+  state.groups[1].resources.wood = 150
   for (const [type, x, y] of [['barracks', -30.5, 0.5], ['shipyard', 10, -5], ['waterBase', 20.5, 0.5]]) {
     dispatch('startPlacement', type)
     dispatch('movePlacement', worldToScreen(state.camera, state.viewport, { x, y }))
@@ -186,20 +188,13 @@ test('здания строятся для выбранной группы, пе
   }
 })
 
-test('прямое размещение корабля сохраняет группу и не создает здание', () => {
+test('корабль нельзя разместить напрямую, он создается только верфью', () => {
   const { state, dispatch } = createTestStore()
-  dispatch('setBuildGroup', 'group2')
+  const before = JSON.stringify(state.entities)
   dispatch('startPlacement', 'largeShip')
-  dispatch('movePlacement', worldToScreen(state.camera, state.viewport, { x: 20, y: 0 }))
-  dispatch('placeBuilding', { keep: true })
-  const unit = state.entities.at(-1)
-  assert.ok(isUnit(unit))
-  assert.equal(unit.groupId, 'group2')
-  assert.equal(unit.hp, UNIT_TYPES.largeShip.maxHp)
-  assert.equal(state.placement.type, 'largeShip')
-  dispatch('newGame', 3)
   assert.equal(state.placement, null)
-  assert.equal(state.buildGroupId, 'group1')
+  dispatch('placeBuilding')
+  assert.equal(JSON.stringify(state.entities), before)
 })
 
 test('выделенная группа исполняет очереди строем без наложения персонажей', () => {

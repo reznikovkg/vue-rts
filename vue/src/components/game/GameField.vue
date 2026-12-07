@@ -92,7 +92,8 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useStore } from 'vuex'
 import { clamp, screenToWorld } from '@/game/camera'
-import { BUILDING_TYPES, canAttack, entityAtPoint, isBuilding, isResource, typeOf } from '@/game/entities'
+import { BUILDING_TYPES, canAttack, entityAtPoint, isBuilding, isResource, isWorker, typeOf } from '@/game/entities'
+import { canDeliverTo } from '@/game/gathering'
 import { isClick, toRect } from '@/game/selection'
 import { buildingTop, rectOf } from '@/game/visuals'
 import { pointVisible } from '@/game/visibility'
@@ -198,7 +199,9 @@ const onRightClick = (e) => {
   const { camera, viewport } = store.state.game
   const target = entityAtPoint(store.getters['game/getVisibleEntities'], screenToWorld(camera, viewport, point))
   const selected = store.getters['game/getSelected']
-  if (target && selected.some((unit) => canAttack(unit, target, store.state.game.relations))) props.actions.attack({ targetId: target.id, append: e.shiftKey })
+  if (isResource(target) && selected.some(isWorker)) props.actions.gather({ targetId: target.id, append: e.shiftKey })
+  else if (selected.some(unit => canDeliverTo(unit, target))) props.actions.deliver({ targetId: target.id, append: e.shiftKey })
+  else if (target && selected.some((unit) => canAttack(unit, target, store.state.game.relations))) props.actions.attack({ targetId: target.id, append: e.shiftKey })
   else props.actions.move({ point, append: e.shiftKey })
 }
 
