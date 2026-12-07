@@ -1,0 +1,1143 @@
+import { computed, ref } from 'vue';
+import { useStore, type Store } from 'vuex';
+import { isoToWorld, worldToIso, type Vec2 } from '../game/map/iso';
+import {
+  allowedWeaponsForBuilding,
+  canBuildingSpawn,
+  canSpawnCombatFromBuilding,
+  canSpawnWorkerFromBuilding,
+  findSpawnPosition,
+  isEnemy,
+  isFriendly,
+  PRODUCER_LIMIT,
+  producerCount,
+  type CombatDiplomacy,
+} from '../game/combat/unitActions';
+import {
+  getFactionRelation,
+  type FactionRelation,
+} from '../game/diplomacy/relations';
+import {
+  createBuilding,
+  createUnit,
+  createWorker,
+  type ResourceType,
+  isWorker,
+  type Entity,
+  type TerrainType,
+  type Unit,
+  type Building,
+  type BuildingType,
+} from '../game/entities/entities';
+import { findPath } from '../game/movement/pathfinding';
+import {
+  canTraverseTerrain,
+  getTerrainAt,
+  isInsideMap,
+  getMapBounds,
+  createDefaultMap,
+  setActiveMap,
+} from '../game/map/terrain';
+import { createMap, isValidSectionCount } from '../game/map/mapModel';
+import type { GameState, GameEventPayload } from '../store/game';
+import {
+  buildingOccupiesTile,
+  getBuildingType,
+  distanceFromBuildingFootprint,
+} from '../game/entities/buildings';
+import { passengersOf, BOAT_CAPACITY } from '../game/movement/transports';
+import type { WeaponType } from '../game/combat/weapons';
+import { createStartingEntities, createStartingResources } from '../game/scenarios/startingScene';
+import { assignFaction, createAdditionalFaction, PLAYER_GROUP } from
+  '../game/nations/factions';
+import { findFactionBase, findFactionUnit } from '../game/nations/placement';
+import type { FactionChanges, FactionId } from '../game/nations/types';
+import { createResourceSource, type ResourceSource } from '../game/resources/resources';
+
+export const useRtsGame = (random: () => number = Math.random, suppliedStore?: Store<any>) => {
+  const store = suppliedStore ?? useStore();
+  const gameState = computed(() => (store.state as {
+    game: GameState;
+  }).game);
+  const entities = computed(() => gameState.value.entities);
+  const resourceSources = computed(() => gameState.value.resourceSources);
+  const nationResourceStocks = computed(() => gameState.value.nationResourceStocks);
+
+  type GameStatus = 'ready' | 'running' | 'paused' | 'won' | 'lost';
+  const factions = computed(() => gameState.value.factions);
+  const factionRelations = computed(() => gameState.value.factionRelations);
+  const playerFactionId = computed(() => gameState.value.playerFactionId);
+  const diplomacy = (): CombatDiplomacy => ({
+    factions: factions.value,
+    factionRelations: factionRelations.value,
+  });
+  const getRelation = (first: FactionId, second: FactionId): FactionRelation | undefined =>
+    getFactionRelation(factionRelations.value, factions.value, first, second);
+  const gameStatus = ref<GameStatus>('ready');
+  const isEditing = ref(false);
+  const terrainBrush = ref<TerrainType>('land');
+  type EditorTool = 'terrain' | 'unit' | 'building' | 'resource' | 'remove' | 'move' | 'edit';
+  const editorTool = ref<EditorTool>('terrain');
+  const editorFaction = ref<FactionId>(1);
+  const editorUnit = ref<'worker' | 'spear' | 'bow' | 'harpoon'>('spear');
+  const editorBuilding = ref('house');
+  const editorResource = ref<ResourceType>('wood');
+  const editorAmount = ref(100);
+  const editorMessage = ref('');
+  const editorSelection = ref<string | null>(null);
+  let resourceSequence = 0;
+  const editorStock = (type: ResourceType, amount: number) => {
+    if (!isEditing.value) return;
+    store.commit('game/EDITOR_STOCK', { id: editorFaction.value, type, amount });
+  };
+  const editorAddFaction = () => {
+    if (!isEditing.value) return;
+    const faction = createAdditionalFaction(gameState.value.nextFactionId);
+    store.commit('game/ADD_FACTION', { faction, base: [] });
+    editorFaction.value = faction.id;
+  };
+  const editorUpdateFaction = (changes: FactionChanges) => {
+    if (!isEditing.value) return;
+    store.commit('game/UPDATE_FACTION', { id: editorFaction.value, changes });
+  };
+  const editorSelectedEntity = computed(() =>
+    entities.value.find(item => item.id === editorSelection.value));
+  const editorSelectedResource = computed(() =>
+    resourceSources.value.find(item => item.id === editorSelection.value));
+  const editorUpdateEntity = (health: number) => {
+    const entity = editorSelectedEntity.value;
+    const faction = factions.value.find(item => item.id === editorFaction.value);
+    if (!isEditing.value || !entity || !faction) return;
+    if (!Number.isFinite(health) || health <= 0 || health > entity.maxHealth) {
+      editorMessage.value = 'Недопустимое здоровье.';
+      return;
+    }
+    const candidate = { ...entity, health, hp: health, color: faction.color };
+    store.commit('game/EDITOR_ENTITY', assignFaction(candidate, faction));
+  };
+  const editorUpdateResource = (amount: number) => {
+    const source = editorSelectedResource.value;
+    if (!isEditing.value || !source) return;
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      editorMessage.value = 'Введите положительное целое число.';
+      return;
+    }
+    store.commit('game/EDITOR_RESOURCE', { ...source, amount });
+  };
+  const paintTerrain = (x: number, y: number) => {
+    if (!isEditing.value || !isInsideMap(x, y)) return;
+    const entity = entities.value.find(item => item.kind === 'building'
+      ? buildingOccupiesTile(item, x, y) : Math.round(item.x) === x && Math.round(item.y) === y);
+    const resource = resourceSources.value.find(item => item.x === x && item.y === y);
+    const tool = editorTool.value;
+    editorMessage.value = '';
+    if (tool === 'terrain') {
+      if (entity || resource) editorMessage.value = 'Клетка занята.';
+      else store.commit('game/PAINT_TERRAIN', { x, y, terrain: terrainBrush.value });
+      return;
+    }
+    if (tool === 'edit') {
+      editorSelection.value = (entity ?? resource)?.id ?? null;
+      if (entity?.factionId !== undefined) editorFaction.value = entity.factionId;
+      return;
+    }
+    if (tool === 'remove') {
+      if (entity || resource) store.commit('game/EDITOR_REMOVE', (entity ?? resource)!.id);
+      editorSelection.value = null;
+      return;
+    }
+    if (tool === 'move') {
+      const id = editorSelection.value;
+      if (!id) {
+        editorSelection.value = (entity ?? resource)?.id ?? null;
+        editorMessage.value = 'Выберите новое место.';
+        return;
+      }
+      const old = entities.value.find(item => item.id === id);
+      const source = resourceSources.value.find(item => item.id === id);
+      if (old) store.commit('game/EDITOR_ENTITY', { ...old, x, y });
+      if (source) store.commit('game/EDITOR_RESOURCE', { ...source, x, y });
+      const moved = [...entities.value, ...resourceSources.value].find(item => item.id === id);
+      if (moved?.x === x && moved.y === y) editorSelection.value = null;
+      else editorMessage.value = 'Перемещение невозможно.';
+      return;
+    }
+    if (entity || resource) { editorMessage.value = 'Клетка занята.'; return; }
+    if (tool === 'resource') {
+      const id = `editor_resource_${++resourceSequence}`;
+      const source = createResourceSource(id, editorResource.value, x, y, editorAmount.value);
+      store.commit('game/EDITOR_RESOURCE', source);
+      if (!resourceSources.value.some(item => item.id === id)) {
+        editorMessage.value = 'Источник не размещён.';
+      }
+      return;
+    }
+    const faction = factions.value.find(item => item.id === editorFaction.value);
+    if (!faction) return;
+    let candidate: Entity;
+    if (tool === 'building') {
+      const type = getBuildingType(editorBuilding.value);
+      if (!type) return;
+      candidate = createBuilding(x, y, type);
+    } else {
+      const kind = editorUnit.value;
+      candidate = kind === 'worker' ? createWorker(x, y, faction.color)
+        : createUnit(x, y, faction.color, kind === 'harpoon' ? 'water' : 'land', { weapon: kind });
+    }
+    candidate.color = faction.color;
+    store.commit('game/EDITOR_ENTITY', assignFaction(candidate, faction));
+    if (!entities.value.some(item => item.id === candidate.id)) {
+      editorMessage.value = 'Размещение невозможно: проверьте местность и свободное место.';
+    }
+  };
+  const isCustomScene = ref(false);
+  let sceneInitialized = false;
+  const scenarioTime = ref(0);
+  const gameMessage = ref('Нажмите «Запустить сценарий», чтобы начать игру.');
+  const factionPlacementMessage = ref('');
+  const isGameOver = computed(() => gameStatus.value === 'won' ||
+    gameStatus.value === 'lost');
+  const canSpawnFactionUnits = computed(() =>
+    !isEditing.value && gameStatus.value === 'ready');
+  const canConfigureRelations = computed(() =>
+    gameStatus.value === 'ready');
+  // Gameplay orders are accepted only while a scene is actually simulated: the
+  // editor scene ('ready') and a running scenario. A pause must not buffer a
+  // burst of orders that would fire all at once on resume.
+  const canCommand = computed(() => !isEditing.value &&
+    (gameStatus.value === 'ready' || gameStatus.value === 'running'));
+  const ordersBlocked = () => !canCommand.value;
+  let scenarioAttackTimer = 0;
+  const factionParticipantCount = computed(() => factions.value.length);
+  const factionUnitCounts = computed<Record<FactionId, number>>(() => {
+    const counts: Record<FactionId, number> = {};
+    for (const faction of factions.value) counts[faction.id] = 0;
+    for (const entity of entities.value) {
+      if (entity.kind !== 'unit') continue;
+      const factionId = entity.factionId;
+      if (factionId !== undefined &&
+        counts[factionId] !== undefined)
+        counts[factionId] += 1;
+    }
+    return counts;
+  });
+  const selectedUnits = computed(() =>
+    entities.value.filter(
+      (entity): entity is Unit => entity.kind === 'unit' && entity.isSelected,
+    ));
+  const effects = computed(() => gameState.value.effects);
+  const combatVisuals = computed(() => gameState.value.combatVisuals);
+  const selectedBuilding = computed(() =>
+    entities.value.find((entity): entity is Building =>
+      entity.kind === 'building' && entity.isSelected));
+  const isOwnBuilding = (building: Building): boolean =>
+    building.factionId === undefined || building.factionId === playerFactionId.value;
+  const canControlSelectedBuilding = computed(() => Boolean(
+    selectedBuilding.value &&
+    selectedBuilding.value.hp > 0 &&
+    isOwnBuilding(selectedBuilding.value),
+  ));
+  const canSpawnCombatFromSelected = computed(() => Boolean(
+    selectedBuilding.value &&
+    canControlSelectedBuilding.value &&
+    canSpawnCombatFromBuilding(selectedBuilding.value),
+  ));
+  const canSpawnWorkerFromSelected = computed(() => Boolean(
+    selectedBuilding.value &&
+    canControlSelectedBuilding.value &&
+    canSpawnWorkerFromBuilding(selectedBuilding.value),
+  ));
+  const selectedAllowedWeapons = computed(() => (
+    selectedBuilding.value && canControlSelectedBuilding.value
+      ? allowedWeaponsForBuilding(selectedBuilding.value)
+      : []
+  ));
+  const selectedProducerCount = computed(() => selectedBuilding.value
+    ? producerCount(entities.value, selectedBuilding.value.id)
+    : 0);
+  const selectedBoat = computed(() =>
+    entities.value.find((entity): entity is Unit =>
+      entity.kind === 'unit' &&
+      entity.isSelected &&
+      entity.movementType === 'water'));
+  const passengerCount = computed(() => selectedBoat.value
+    ? passengersOf(entities.value, selectedBoat.value.id).length
+    : 0);
+  const disembarkSelected = () => {
+    if (ordersBlocked()) return;
+    if (selectedBoat.value) {
+      enqueue({ type: 'DISEMBARK_REQUESTED', boatId: selectedBoat.value.id });
+    }
+  };
+
+  const unitStatus = (unit: Unit): string => {
+    const effect = effects.value[unit.id];
+    if (unit.transportId) return 'На борту';
+    if (unit.boardingTargetId) return 'Идёт к лодке';
+    if ((effect?.healing ?? 0) > 0) return 'Лечится';
+    if (effect?.engaged) return 'В бою';
+    if (unit.pose?.moving) return 'Перемещается';
+    if (isWorker(unit)) {
+      const labels = {
+        idle: 'Ожидает приказ',
+        movingToResource: 'Идёт к ресурсу',
+        gathering: 'Добывает',
+        movingToWarehouse: 'Несёт ресурс на склад',
+        unloading: 'Разгружает',
+      };
+      return labels[unit.worker.state];
+    }
+    if (unit.stance === 'hold') return 'Держит позицию';
+    return 'Ожидает приказ';
+  };
+
+  const spawnWeapon = ref<WeaponType>('spear');
+  const looseFormation = ref(false);
+  const holdSelected = () => {
+    if (ordersBlocked()) return;
+    selectedUnits.value
+      .forEach(entity => enqueue({ type: 'HOLD_REQUESTED', entityId: entity.id }));
+  };
+
+  const attackMoveMode = ref(false);
+  const spawnMessage = ref('');
+  const healMessage = ref('');
+  const isAttacking = (id: string) => entities.value.some(entity => entity.id === id &&
+    (entity.activeCommand?.type === 'ATTACK' ||
+      effects.value[id]?.engaged)) || (effects.value[id]?.strike ?? 0) > 0;
+  const healSelected = () => {
+    if (ordersBlocked()) {
+      healMessage.value = 'Пауза: лечение недоступно.';
+      return;
+    }
+    selectedUnits.value
+      .forEach(entity => enqueue({ type: 'HEAL_REQUESTED', entityId: entity.id }));
+    healMessage.value =
+      'Лечение: 2 с без врагов в радиусе 3 клеток; перерыв 12 с.';
+  };
+
+  const cameraX = ref(0);
+  const cameraY = ref(0);
+  const zoom = ref(1);
+  const MIN_ZOOM = 0.35;
+  const MAX_ZOOM = 2.5;
+  const viewportW = ref(0);
+  const viewportH = ref(0);
+  const mapTiles = computed(() => gameState.value.mapTiles);
+  const selectedEntities = computed(() => entities.value.filter(entity => entity.isSelected));
+  const destroyEntity = (id: string): boolean => {
+    const exists = entities.value.some((entity) => entity.id === id);
+    if (!exists) {
+      return false;
+    }
+    enqueue({
+      type: 'ENTITY_REMOVED',
+      entityId: id,
+    });
+    return true;
+  };
+
+  const applyDamage = (id: string, amount: number): boolean => {
+    const exists = entities.value.some((entity) => entity.id === id);
+    if (!exists || !Number.isFinite(amount) || amount < 0) {
+      return false;
+    }
+    enqueue({
+      type: 'DAMAGE_REQUESTED',
+      entityId: id,
+      amount,
+    });
+    return true;
+  };
+
+  const selfDestruct = (id: string): boolean => {
+    if (ordersBlocked()) return false;
+    const unit = entities.value.find((entity) => entity.id === id);
+    if (!unit || unit.kind !== 'unit' || !unit.isSelected) return false;
+    return destroyEntity(id);
+  };
+  interface Marker {
+    id: number;
+    x: number;
+    y: number;
+    born: number;
+  }
+  const markers = ref<Marker[]>([]);
+  let markerSeq = 0;
+  const keys: Record<string, boolean> = {};
+  let isPanning = false;
+  let panLastX = 0;
+  let panLastY = 0;
+  let rafId: number | null = null;
+  let lastTime = 0;
+  let initialized = false;
+  const enqueue = (event: GameEventPayload) => store.dispatch('game/enqueueEvent', event);
+  const processFrame = (deltaSeconds: number) => store.dispatch('game/processFrame', deltaSeconds);
+  const screenToIso = (sx: number, sy: number): Vec2 => ({
+    x: cameraX.value + (sx - viewportW.value / 2) / zoom.value,
+    y: cameraY.value + (sy - viewportH.value / 2) / zoom.value,
+  });
+  const isoToScreen = (ix: number, iy: number): Vec2 => ({
+    x: (ix - cameraX.value) * zoom.value + viewportW.value / 2,
+    y: (iy - cameraY.value) * zoom.value + viewportH.value / 2,
+  });
+  const worldToScreen = (wx: number, wy: number): Vec2 => {
+    const iso = worldToIso(wx, wy);
+    return isoToScreen(iso.x, iso.y);
+  };
+
+  const screenToWorld = (sx: number, sy: number): Vec2 => {
+    const iso = screenToIso(sx, sy);
+    return isoToWorld(iso.x, iso.y);
+  };
+
+  const panByScreen = (dx: number, dy: number) => {
+    cameraX.value -= dx / zoom.value;
+    cameraY.value -= dy / zoom.value;
+  };
+
+  const zoomAt = (sx: number, sy: number, factor: number) => {
+    const oldZoom = zoom.value;
+    const nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, oldZoom * factor));
+    if (nextZoom === oldZoom) return;
+    const pointBeforeZoom = screenToIso(sx, sy);
+    zoom.value = nextZoom;
+    cameraX.value = pointBeforeZoom.x - (sx - viewportW.value / 2) / nextZoom;
+    cameraY.value = pointBeforeZoom.y - (sy - viewportH.value / 2) / nextZoom;
+  };
+
+  const resetCamera = () => {
+    const bounds = gameState.value.map.bounds;
+    const center = worldToIso(
+      (bounds.minX + bounds.maxX) / 2,
+      (bounds.minY + bounds.maxY) / 2,
+    );
+    cameraX.value = center.x;
+    cameraY.value = center.y;
+    zoom.value = 1;
+  };
+
+  const updateCameraFromKeys = (deltaSeconds: number) => {
+    const speed = (600 * deltaSeconds) / zoom.value;
+    if (keys.w || keys.arrowup)
+      cameraY.value -= speed;
+    if (keys.s || keys.arrowdown)
+      cameraY.value += speed;
+    if (keys.a || keys.arrowleft)
+      cameraX.value -= speed;
+    if (keys.d || keys.arrowright)
+      cameraX.value += speed;
+  };
+
+  const hitTest = (entity: Entity, sx: number, sy: number): boolean => {
+    const footprintOffset = entity.kind === 'building' ? (entity.sizeTiles - 1) / 2 : 0;
+    const position = worldToScreen(entity.x + footprintOffset, entity.y + footprintOffset);
+    if (entity.kind === 'unit') {
+      const bodyCenterY = position.y - 23 * zoom.value;
+      return Math.hypot(sx - position.x, sy - bodyCenterY) <=
+        Math.max(18, entity.radius) * zoom.value;
+    }
+    const halfWidth = 34 * entity.sizeTiles * zoom.value;
+    const top = position.y - (60 + (entity.sizeTiles - 1) * 20) * zoom.value;
+    const bottom = position.y + 16 * entity.sizeTiles * zoom.value;
+    return Math.abs(sx - position.x) <= halfWidth && sy >= top && sy <= bottom;
+  };
+
+  const getEntityAt = (sx: number, sy: number): Entity | null => {
+    const frontToBack = entities.value.filter(e => e.kind !== 'unit' ||
+      !e.transportId).sort((a, b) => {
+      const depth = (e: Entity) => e.x + e.y + (e.kind === 'building'
+        ? e.sizeTiles - 1 : 0);
+      return depth(b) - depth(a);
+    });
+    for (const entity of frontToBack) {
+      if (hitTest(entity, sx, sy)) return entity;
+    }
+    return null;
+  };
+
+  const getResourceAt = (sx: number, sy: number): ResourceSource | null => {
+    const target = screenToWorld(sx, sy);
+    return resourceSources.value.find(source =>
+      source.amount > 0 && Math.hypot(source.x - target.x, source.y - target.y) <= 0.65) ?? null;
+  };
+
+  const selectionIds = (additive: boolean) =>
+    new Set(additive ? selectedEntities.value.map(entity => entity.id) : []);
+  const selectAt = (sx: number, sy: number, additive = false): void => {
+    const hit = getEntityAt(sx, sy);
+    const selectedIds = selectionIds(additive);
+    if (hit) {
+      if (additive && selectedIds.has(hit.id)) {
+        selectedIds.delete(hit.id);
+      } else {
+        selectedIds.add(hit.id);
+      }
+    }
+    store.commit('game/SET_SELECTION', [...selectedIds]);
+  };
+
+  const selectInBox = (sx1: number, sy1: number, sx2: number,
+    sy2: number, additive = false): void => {
+    const selectedIds = selectionIds(additive);
+    const minX = Math.min(sx1, sx2);
+    const maxX = Math.max(sx1, sx2);
+    const minY = Math.min(sy1, sy2);
+    const maxY = Math.max(sy1, sy2);
+    for (const entity of entities.value) {
+      if (entity.kind !== 'unit' || entity.transportId) {
+        continue;
+      }
+      const position = worldToScreen(entity.x, entity.y);
+      const bodyCenterY = position.y - 23 * zoom.value;
+      const insideBox = position.x >= minX &&
+        position.x <= maxX &&
+        bodyCenterY >= minY &&
+        bodyCenterY <= maxY;
+      if (insideBox) {
+        selectedIds.add(entity.id);
+      }
+    }
+    store.commit('game/SET_SELECTION', [...selectedIds]);
+  };
+
+  const isTileOccupied = (tileX: number, tileY: number): boolean =>
+    entities.value.some((entity) => {
+    if (entity.kind === 'building') return buildingOccupiesTile(entity, tileX, tileY);
+    return Math.round(entity.x) === tileX && Math.round(entity.y) === tileY;
+  });
+  const canPlaceBuilding = (type: BuildingType, x: number, y: number): boolean => {
+    const anchorX = Math.round(x);
+    const anchorY = Math.round(y);
+    for (let dx = 0; dx < type.sizeTiles; dx++) {
+      for (let dy = 0; dy < type.sizeTiles; dy++) {
+        const tileX = anchorX + dx;
+        const tileY = anchorY + dy;
+        if (!isInsideMap(tileX, tileY) || getTerrainAt(tileX, tileY) !== 'land' ||
+          isTileOccupied(tileX, tileY))
+          return false;
+      }
+    }
+    const candidate = { x: anchorX, y: anchorY, sizeTiles: type.sizeTiles };
+    return !entities.value.some((entity) => entity.kind === 'unit' &&
+      distanceFromBuildingFootprint(entity.x, entity.y, candidate) < 0.8);
+  };
+
+  const placeBuilding = (type: BuildingType, x: number, y: number): Building | null => {
+    const anchorX = Math.round(x);
+    const anchorY = Math.round(y);
+    if (ordersBlocked()) return null;
+    if (!canPlaceBuilding(type, anchorX, anchorY)) return null;
+    const building = createBuilding(anchorX, anchorY, type);
+    // A building the player raised belongs to the player: without a faction it
+    // would count as its own group and the scenario could never be decided.
+    const owner = factions.value.find(
+      (faction) => faction.id === playerFactionId.value,
+    );
+    enqueue({ type: 'ENTITY_ADDED',
+      entity: owner ? assignFaction(building, owner) : building });
+    return building;
+  };
+
+  const GROUP_UNIT_SPACING = 0.8;
+  const isTileBlockedForUnit = (unit: Unit, x: number, y: number): boolean => !isInsideMap(x, y) ||
+    !canTraverseTerrain(x, y, unit.movementType) ||
+    entities.value.some((entity) =>
+      entity.kind === 'building' && distanceFromBuildingFootprint(x, y, entity) < 0.8);
+  const createGroupDestinationCandidates = (target: Vec2): Vec2[] => {
+    const bounds = getMapBounds();
+    const searchCenter = {
+      x: Math.max(bounds.minX, Math.min(bounds.maxX, target.x)),
+      y: Math.max(bounds.minY, Math.min(bounds.maxY, target.y)),
+    };
+    const candidates: Vec2[] = [];
+    const seenTiles = new Set<string>();
+    const addCandidate = (point: Vec2) => {
+      const tileX = Math.round(point.x);
+      const tileY = Math.round(point.y);
+      const key = `${tileX},${tileY}`;
+      if (!isInsideMap(tileX, tileY) || seenTiles.has(key)) return;
+      seenTiles.add(key);
+      candidates.push(point);
+    };
+    if (isInsideMap(Math.round(target.x), Math.round(target.y))) {
+      addCandidate({ x: target.x, y: target.y });
+    } else {
+      addCandidate({ x: Math.round(searchCenter.x), y: Math.round(searchCenter.y) });
+    }
+    // Spiral candidates cover the map while keeping nearby destinations first.
+    for (let step = 1; step <= 600; step++) {
+      const angle = step * 2.39996;
+      const radius = 0.8 * Math.sqrt(step);
+      addCandidate({
+        x: Math.round(searchCenter.x + Math.cos(angle) * radius),
+        y: Math.round(searchCenter.y + Math.sin(angle) * radius),
+      });
+    }
+    candidates.sort((a, b) => {
+      const distanceA = (a.x - target.x) ** 2 + (a.y - target.y) ** 2;
+      const distanceB = (b.x - target.x) ** 2 + (b.y - target.y) ** 2;
+      return distanceA - distanceB || a.x - b.x || a.y - b.y;
+    });
+    return candidates;
+  };
+
+  const distanceBetween = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
+  const findGroupDestinations = (target: Vec2, units: Unit[]): (Vec2 | null)[] => {
+    const selectedUnitIds = new Set(units.map((unit) => unit.id));
+    const reservedDestinations: Vec2[] = [];
+    const candidates = createGroupDestinationCandidates(target);
+    return units.map((unit) => {
+      for (const candidate of candidates) {
+        const spacing = looseFormation.value ? 1.5 : GROUP_UNIT_SPACING;
+        const tileX = Math.round(candidate.x);
+        const tileY = Math.round(candidate.y);
+        if (isTileBlockedForUnit(unit, tileX, tileY)) continue;
+        const overlapsAnotherUnit = entities.value.some((entity) => entity.kind === 'unit' &&
+          !selectedUnitIds.has(entity.id) &&
+          distanceBetween(entity, candidate) < spacing);
+        if (overlapsAnotherUnit) continue;
+        const overlapsReservedDestination = reservedDestinations.some((destination) =>
+          distanceBetween(destination, candidate) < spacing);
+        if (overlapsReservedDestination) continue;
+        // A free tile is not enough: each unit must be able to reach its own
+        // destination.
+        const path = findPath(unit.x, unit.y, candidate.x, candidate.y,
+          (x, y) => isTileBlockedForUnit(unit, x, y));
+        if (path.length === 0) continue;
+        reservedDestinations.push(candidate);
+        return candidate;
+      }
+      return null;
+    });
+  };
+
+  const commandMoveTo = (sx: number, sy: number, queued = false, withAttack = false) => {
+    if (ordersBlocked()) return;
+    const aggressive = withAttack || attackMoveMode.value;
+    attackMoveMode.value = false;
+    const hit = getEntityAt(sx, sy);
+    const resource = getResourceAt(sx, sy);
+    if (!hit && resource && !aggressive) {
+      const workers = entities.value.filter(unit =>
+        isWorker(unit) && unit.isSelected && !unit.transportId && unit.health > 0);
+      if (workers.length) {
+        workers.forEach(unit => enqueue({
+          type: 'GATHER_REQUESTED',
+          entityId: unit.id,
+          resourceId: resource.id,
+        }));
+        return;
+      }
+    }
+    const currentDiplomacy = diplomacy();
+    if (hit?.kind === 'unit' && hit.movementType === 'water') {
+      const boarding = entities.value.filter((e): e is Unit => e.kind === 'unit' &&
+        e.isSelected && !e.transportId && e.movementType === 'land' &&
+        isFriendly(e, hit, currentDiplomacy));
+      if (boarding.length) {
+        boarding.forEach(e => enqueue({ type: 'BOARD_REQUESTED', entityId: e.id,
+          boatId: hit.id }));
+        return;
+      }
+    }
+    if (hit && !aggressive) {
+      const attackers = entities.value.filter(
+        (entity): entity is Unit =>
+          entity.kind === 'unit' &&
+          entity.isSelected &&
+          !entity.transportId &&
+          !isWorker(entity) &&
+          entity.hp > 0 &&
+          isEnemy(entity, hit, currentDiplomacy),
+      );
+      if (attackers.length > 0) {
+        attackers.forEach((unit) =>
+          enqueue({
+            type: 'ATTACK_REQUESTED',
+            entityId: unit.id,
+            targetId: hit.id,
+            queued,
+          }));
+        return;
+      }
+    }
+    const target = screenToWorld(sx, sy);
+    const selectedUnits = entities.value.filter((entity): entity is Unit =>
+      entity.kind === 'unit' &&
+      !entity.transportId &&
+      entity.isSelected);
+    const selectedBuildings = entities.value.filter((entity): entity is Building =>
+      entity.kind === 'building' &&
+      entity.isSelected);
+    const unitDestinations = findGroupDestinations(target, selectedUnits);
+    selectedUnits.forEach((unit, index) => {
+      const destination = unitDestinations[index];
+      if (!destination) return;
+      enqueue({
+        type: 'MOVE_REQUESTED',
+        entityId: unit.id,
+        target: destination,
+        queued,
+        attackMove: aggressive && !isWorker(unit),
+      });
+    });
+    selectedBuildings.forEach((building) => {
+      enqueue({
+        type: 'MOVE_REQUESTED',
+        entityId: building.id,
+        target,
+      });
+    });
+    markers.value.push({ id: ++markerSeq, x: target.x, y: target.y, born: performance.now() });
+  };
+
+  const cleanupMarkers = () => {
+    const now = performance.now();
+    markers.value = markers.value.filter((marker) => now - marker.born < 900);
+  };
+
+  const isPlayerEntity = (entity: Entity): boolean =>
+    entity.factionId !== undefined
+      ? entity.factionId === playerFactionId.value
+      : entity.groupId === PLAYER_GROUP;
+
+  // Living fighters AND standing buildings keep a faction in the game.
+  // Multiple independent factions use pairwise diplomacy to decide whether
+  // any rivals of the player still remain on the map.
+  const evaluateOutcome = () => {
+    const active = entities.value.filter((entity) => entity.hp > 0);
+    const currentDiplomacy = diplomacy();
+    const playerEntities = active.filter(isPlayerEntity);
+
+    if (playerEntities.length === 0) {
+      gameStatus.value = 'lost';
+      gameMessage.value = active.length === 0
+        ? 'Поражение. Ваши бойцы и постройки уничтожены, ничего вашего не осталось.'
+        : 'Поражение. Ваши бойцы и постройки уничтожены.';
+      return;
+    }
+
+    const playerEntity = playerEntities[0]!;
+    const hasLivingRivals = active.some(
+      (entity) => isEnemy(playerEntity, entity, currentDiplomacy),
+    );
+
+    if (!hasLivingRivals) {
+      gameStatus.value = 'won';
+      gameMessage.value = 'Победа! Отряды и постройки противников уничтожены.';
+    }
+  };
+
+  const assignAiScenarioTargets = () => {
+    const currentDiplomacy = diplomacy();
+    const aliveEntities = entities.value.filter(
+      (entity) => entity.hp > 0 && (entity.kind !== 'unit' || !entity.transportId),
+    );
+    const aliveUnits = aliveEntities.filter(
+      (entity): entity is Unit => entity.kind === 'unit',
+    );
+    const aliveBuildings = aliveEntities.filter(
+      (entity): entity is Building => entity.kind === 'building',
+    );
+
+    for (const unit of aliveUnits) {
+      if (
+        isWorker(unit) ||
+        unit.stance === 'hold' ||
+        unit.factionId === undefined ||
+        unit.factionId === playerFactionId.value
+      ) {
+        continue;
+      }
+
+      if (unit.activeCommand?.type === 'ATTACK' && unit.activeCommand.targetId) {
+        const currentTarget = aliveEntities.find(
+          (entity) => entity.id === unit.activeCommand?.targetId,
+        );
+        if (currentTarget && isEnemy(unit, currentTarget, currentDiplomacy)) {
+          continue;
+        }
+      }
+
+      const rivalUnit = aliveUnits
+        .filter((other) => other.id !== unit.id && isEnemy(unit, other, currentDiplomacy))
+        .sort((a, b) => distanceBetween(a, unit) - distanceBetween(b, unit))[0];
+
+      const rivalTarget: Entity | undefined = rivalUnit ?? aliveBuildings
+        .filter((building) => isEnemy(unit, building, currentDiplomacy))
+        .sort((a, b) => distanceBetween(a, unit) - distanceBetween(b, unit))[0];
+
+      if (rivalTarget) {
+        enqueue({
+          type: 'ATTACK_REQUESTED',
+          entityId: unit.id,
+          targetId: rivalTarget.id,
+        });
+      }
+    }
+  };
+
+  const loop = (time: number) => {
+    if (!lastTime)
+      lastTime = time;
+    const deltaSeconds = Math.min((time - lastTime) / 1000, 0.1);
+    lastTime = time;
+    updateCameraFromKeys(deltaSeconds);
+    if (canCommand.value) {
+      processFrame(deltaSeconds);
+      cleanupMarkers();
+    }
+    if (!isEditing.value && gameStatus.value === 'running') {
+      scenarioTime.value += deltaSeconds;
+      scenarioAttackTimer += deltaSeconds;
+      if (scenarioAttackTimer >= 0.8) {
+        scenarioAttackTimer = 0;
+        assignAiScenarioTargets();
+      }
+      evaluateOutcome();
+    }
+    rafId = requestAnimationFrame(loop);
+  };
+
+  const togglePause = () => {
+    if (isEditing.value) return;
+    if (gameStatus.value === 'running') {
+      gameStatus.value = 'paused';
+      gameMessage.value = 'Игра приостановлена: приказы не принимаются. Пробел — продолжить.';
+    } else if (gameStatus.value === 'paused') {
+      gameStatus.value = 'running';
+      // Hint text shown while orders were blocked must not outlive the pause.
+      spawnMessage.value = '';
+      healMessage.value = '';
+      gameMessage.value = 'Игра продолжается.';
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const tag = (event.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (event.code === 'Space') {
+      event.preventDefault();
+      togglePause();
+      return;
+    }
+    keys[event.key.toLowerCase()] = true;
+  };
+
+  const onKeyUp = (event: KeyboardEvent) => {
+    keys[event.key.toLowerCase()] =
+      false;
+  };
+
+  const onBlur = () => {
+    for (const key in keys)
+      keys[key] = false;
+    isPanning = false;
+  };
+
+  const resetSceneControls = () => {
+    scenarioTime.value = 0;
+    scenarioAttackTimer = 0;
+    factionPlacementMessage.value = '';
+    spawnMessage.value = '';
+    healMessage.value = '';
+    attackMoveMode.value = false;
+    markers.value = [];
+    resetCamera();
+  };
+
+  const createCustomScene = (sections: number): boolean => {
+    if (!isValidSectionCount(sections)) return false;
+    editorSelection.value = null;
+    editorFaction.value = 1;
+    const map = createMap(sections);
+    store.commit('game/CREATE_CUSTOM_SCENE', map);
+    store.commit('game/CONFIGURE_RANDOM', random);
+    sceneInitialized = true;
+    isCustomScene.value = true;
+    isEditing.value = true;
+    gameStatus.value = 'ready';
+    resetSceneControls();
+    gameMessage.value = 'Редактирование пользовательской карты.';
+    return true;
+  };
+
+  const loadStandardScene = () => {
+    store.commit('game/CREATE_CUSTOM_SCENE', createDefaultMap());
+    store.commit('game/CONFIGURE_RANDOM', random);
+    for (const entity of createStartingEntities()) {
+      enqueue({ type: 'ENTITY_ADDED', entity });
+    }
+    for (const resource of createStartingResources()) {
+      if (getTerrainAt(resource.x, resource.y) === 'land') {
+        enqueue({ type: 'RESOURCE_ADDED', resource });
+      }
+    }
+    sceneInitialized = true;
+    isCustomScene.value = false;
+    isEditing.value = false;
+    gameStatus.value = 'ready';
+    resetSceneControls();
+    gameMessage.value = 'Нажмите «Запустить сценарий», чтобы начать игру.';
+  };
+
+  const init = () => {
+    if (initialized) return;
+    initialized = true;
+    if (!sceneInitialized) loadStandardScene();
+    setActiveMap(gameState.value.map);
+
+    lastTime = 0;
+    rafId = requestAnimationFrame(loop);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+  };
+
+  const destroy = () => {
+    if (rafId !== null)
+      cancelAnimationFrame(rafId);
+    rafId = null;
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('blur', onBlur);
+    initialized = false;
+  };
+
+  const spawnUnit = (): boolean => {
+    if (ordersBlocked()) {
+      spawnMessage.value = 'Пауза: набор недоступен.';
+      return false;
+    }
+    const building = selectedBuilding.value;
+    if (!building || building.hp <= 0) {
+      spawnMessage.value = 'Выберите здание для создания персонажа.';
+      return false;
+    }
+    if (!isOwnBuilding(building)) {
+      spawnMessage.value = 'Нельзя создавать персонажей в чужом здании.';
+      return false;
+    }
+    const weapon = building.spawnType === 'water' ? 'harpoon' : spawnWeapon.value;
+    if (!canBuildingSpawn(building, 'combat', weapon)) {
+      spawnMessage.value = building.typeId === 'warehouse'
+        ? 'Склад может нанимать только рабочих.'
+        : 'Выбранное здание не может создать этого персонажа.';
+      return false;
+    }
+    if (selectedProducerCount.value >= PRODUCER_LIMIT) {
+      spawnMessage.value = 'Лимит: 20 живых юнитов.';
+      return false;
+    }
+    if (!findSpawnPosition(plannedEntities(), building, building.spawnType ?? 'land')) {
+      spawnMessage.value = 'Рядом со зданием нет свободного места.';
+      return false;
+    }
+    spawnMessage.value = '';
+    enqueue({ type: 'SPAWN_REQUESTED', buildingId: building.id, weapon });
+    return true;
+  };
+
+  const spawnWorker = (): boolean => {
+    if (ordersBlocked()) {
+      spawnMessage.value = 'Пауза: набор недоступен.';
+      return false;
+    }
+    const building = selectedBuilding.value;
+    if (!building || building.hp <= 0) {
+      spawnMessage.value = 'Выберите здание для создания рабочего.';
+      return false;
+    }
+    if (!isOwnBuilding(building)) {
+      spawnMessage.value = 'Нельзя создавать рабочих в чужом здании.';
+      return false;
+    }
+    if (!canBuildingSpawn(building, 'worker')) {
+      spawnMessage.value = building.spawnType === 'water'
+        ? 'Причал спускает только лодки.'
+        : 'Выбранное здание не может нанимать рабочих.';
+      return false;
+    }
+    if (selectedProducerCount.value >= PRODUCER_LIMIT) {
+      spawnMessage.value = 'Лимит: 20 живых юнитов.';
+      return false;
+    }
+    if (!findSpawnPosition(plannedEntities(), building, 'land')) {
+      spawnMessage.value = 'Рядом со зданием нет свободного места.';
+      return false;
+    }
+    spawnMessage.value = '';
+    enqueue({ type: 'SPAWN_REQUESTED', buildingId: building.id, role: 'worker' });
+    return true;
+  };
+
+  const plannedEntities = (): Entity[] => [
+    ...entities.value,
+    ...gameState.value.events.flatMap(
+      (event) => event.type === 'ENTITY_ADDED' ? [event.entity] : [],
+    ),
+  ];
+
+  const addFaction = () => {
+    if (isEditing.value) return;
+    const faction = createAdditionalFaction(gameState.value.nextFactionId);
+    const base = findFactionBase(faction, plannedEntities());
+    if (!base) {
+      factionPlacementMessage.value = 'На карте нет места для двух домов и двух бойцов.';
+      return;
+    }
+    store.commit('game/ADD_FACTION', { faction, base });
+    factionPlacementMessage.value = '';
+    return faction.id;
+  };
+
+  const updateFaction = (id: FactionId, changes: FactionChanges) => {
+    if (changes.isEnemy !== undefined && !canConfigureRelations.value) {
+      if (changes.name === undefined) return;
+      store.commit('game/UPDATE_FACTION', {
+        id,
+        changes: { name: changes.name },
+      });
+      return;
+    }
+    store.commit('game/UPDATE_FACTION', { id, changes });
+  };
+
+  const removeFaction = (id: FactionId) => {
+    if (isEditing.value) return;
+    if (id === playerFactionId.value) return;
+    if (!factions.value.some((faction) => faction.id === id)) return;
+    const hasEntities = entities.value.some((entity) => entity.factionId === id);
+    store.commit('game/REMOVE_FACTION', id);
+    // Flush removals immediately in the editor and defer them while frozen.
+    if (hasEntities && canCommand.value) void processFrame(0);
+  };
+
+  const spawnFactionUnit = (factionId: FactionId): boolean => {
+    if (isEditing.value || gameStatus.value !== 'ready') {
+      factionPlacementMessage.value =
+        'Во время игры персонажей можно создавать только из выбранного здания.';
+      return false;
+    }
+    const faction = factions.value.find(item => item.id === factionId);
+    if (!faction) return false;
+    const occupied = plannedEntities();
+    const base = occupied.find(
+      (entity) => entity.kind === 'building' && entity.factionId === factionId,
+    );
+    const origin = base
+      ? { x: base.x + 1, y: base.y + 1 }
+      : isoToWorld(cameraX.value, cameraY.value);
+    const unit = findFactionUnit(faction, origin, occupied);
+    if (!unit) {
+      factionPlacementMessage.value = 'Рядом нет свободного места для бойца.';
+      return false;
+    }
+    enqueue({ type: 'ENTITY_ADDED', entity: unit, placement: 'factionUnit' });
+    factionPlacementMessage.value = '';
+    return true;
+  };
+
+  const startScenario = () => {
+    if (isCustomScene.value) {
+      if (!isEditing.value) return;
+      if (!entities.value.some(isPlayerEntity)) {
+        gameMessage.value = 'Добавьте объекты игрока перед запуском.';
+        return;
+      }
+      isEditing.value = false;
+    }
+    // Preserve the editor scene when starting/restarting a scenario.
+    // If a faction has no surviving units, restore its starting squad near its
+    // base.
+    // The loop freezes the queue once the outcome is known, so orders clicked on
+    // the victory screen would otherwise hit the fresh scenario all at once.
+    if (gameStatus.value === 'won' || gameStatus.value === 'lost') {
+      store.dispatch('game/discardEvents');
+      factions.value.forEach(faction => {
+        const occupied = plannedEntities();
+        const hasLivingUnit = occupied.some(entity =>
+          entity.kind === 'unit' &&
+          entity.factionId === faction.id);
+        if (hasLivingUnit) return;
+        const base = occupied.find((entity): entity is Building =>
+          entity.kind === 'building' && entity.factionId === faction.id);
+        const origin = base
+          ? { x: base.x + 1, y: base.y + 1 }
+          : { x: faction.id % 2 ? -5 : 5, y: 0 };
+        for (let index = 0; index < 2; index++) {
+          const unit = findFactionUnit(
+            faction,
+            { x: origin.x + index, y: origin.y + 1 },
+            occupied,
+          );
+          if (!unit) continue;
+          occupied.push(unit);
+          enqueue({ type: 'ENTITY_ADDED', entity: unit });
+        }
+      });
+    }
+    scenarioTime.value = 0;
+    scenarioAttackTimer = 0;
+    factionPlacementMessage.value = '';
+    gameStatus.value = 'running';
+    gameMessage.value = 'Уничтожьте отряды и постройки противника. Пробел — пауза.';
+  };
+
+  const cameraWorld = computed(() => {
+    const world = isoToWorld(cameraX.value, cameraY.value);
+    return { x: Math.round(world.x * 10) / 10, y: Math.round(world.y * 10) / 10 };
+  });
+  const zoomDisplay = computed(() => Math.round(zoom.value * 100) / 100);
+  const entityCount = computed(() => entities.value.length);
+  const beginPan = (x: number, y: number) => {
+    isPanning = true;
+    panLastX = x;
+    panLastY = y;
+  };
+
+  const movePan = (x: number, y: number) => {
+    if (!isPanning) return;
+    panByScreen(x - panLastX, y - panLastY);
+    panLastX = x;
+    panLastY = y;
+  };
+
+  const endPan = () => { isPanning = false; };
+  return {
+    cameraX, cameraY, zoom,
+    canCommand, isEditing, isCustomScene,
+    createCustomScene, loadStandardScene, terrainBrush, paintTerrain,
+    editorTool, editorFaction, editorUnit, editorBuilding, editorResource,
+    editorAmount, editorMessage, editorSelection, editorStock,
+    editorAddFaction, editorUpdateFaction, editorSelectedEntity, editorSelectedResource,
+    editorUpdateEntity, editorUpdateResource,
+    viewportW, viewportH,
+    entities, markers, mapTiles, effects, combatVisuals, selectedBuilding,
+    canControlSelectedBuilding, canSpawnCombatFromSelected,
+    canSpawnWorkerFromSelected, selectedAllowedWeapons,
+    resourceSources, nationResourceStocks, getResourceAt,
+    selectedProducerCount, PRODUCER_LIMIT,
+    factions, factionRelations, playerFactionId, factionParticipantCount,
+    factionUnitCounts, gameStatus, canSpawnFactionUnits, canConfigureRelations,
+    getRelation, evaluateOutcome,
+    scenarioTime, gameMessage, factionPlacementMessage,
+    isGameOver,
+    addFaction, removeFaction, updateFaction, spawnFactionUnit, startScenario,
+    togglePause,
+    selectedBoat, passengerCount, disembarkSelected, BOAT_CAPACITY, unitStatus,
+    spawnWeapon,
+    looseFormation, holdSelected, attackMoveMode, healSelected, healMessage,
+    spawnMessage,
+    isAttacking,
+    selectedEntities,
+    applyDamage, destroyEntity, selfDestruct,
+    cameraWorld, zoomDisplay, entityCount,
+    screenToIso, isoToScreen, worldToScreen, screenToWorld,
+    selectAt, selectInBox, commandMoveTo,
+    zoomAt, resetCamera, spawnUnit, spawnWorker, canPlaceBuilding, placeBuilding,
+    beginPan, movePan, endPan,
+    init, destroy,
+  };
+};
