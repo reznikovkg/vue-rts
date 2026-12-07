@@ -1,5 +1,5 @@
 // Расстановка кланов и подготовка приказов: в бою участвуют все кланы, сколько бы их ни было.
-import { createBuilding, createUnit, isBuilding, isUnit, isResource } from './entities.js'
+import { canAttack, createBuilding, createUnit, isBuilding, isUnit } from './entities.js'
 import { addOrders, ORDER_TYPES } from './events.js'
 import { createGroups } from './groups.js'
 import { findBuildingSpot } from './placement.js'
@@ -28,11 +28,11 @@ export const createBase = (map, entities, group, index) => {
 
 // очередь атак: каждый персонаж по порядку идет на все цели из targets чужих кланов
 // сначала бойцы, потом здания, внутри - ближайшие
-export const planAttacks = (events, nextEventId, units, targets, append = true) => {
+export const planAttacks = (events, nextEventId, units, targets, append = true, relations) => {
   let next = { events, nextEventId }
   units.forEach((unit) => {
     targets
-      .filter((target) => !isResource(target) && target.groupId !== unit.groupId)
+      .filter((target) => canAttack(unit, target, relations))
       .sort((a, b) => {
         if (isBuilding(a) !== isBuilding(b)) return isBuilding(a) ? 1 : -1
         return Math.hypot(a.x - unit.x, a.y - unit.y) - Math.hypot(b.x - unit.x, b.y - unit.y)

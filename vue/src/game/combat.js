@@ -1,8 +1,9 @@
 import { canAttack, isBuilding, isUnit, stepToTarget, typeOf } from './entities.js'
 import { advanceUnit, routeUnit } from './pathfinding.js'
+import { directionOf } from './direction.js'
 
 // ближняя атака: расстояние от края объекта, а не от его центра
-const ATTACK_RANGE = 0.65
+export const attackRangeOf = (unit) => typeOf(unit).attackRange ?? 0.65
 
 export const distanceToTarget = (unit, target) => {
   if (isBuilding(target)) {
@@ -30,14 +31,14 @@ export const advanceBattle = (entities, dt, map, relations, onKill = () => {}) =
     }
 
     const enemy = byId.get(unit.attackTargetId)
-    if (!canAttack(unit, enemy)) {
+    if (!canAttack(unit, enemy, relations)) {
       unit.attackTargetId = null
       unit.attackCooldown = 0
       return
     }
 
     const stats = typeOf(unit)
-    const contactDistance = ATTACK_RANGE + stats.size / 2
+    const contactDistance = attackRangeOf(unit) + stats.size / 2
     const distance = distanceToTarget(unit, enemy)
 
     if (distance > contactDistance) {
@@ -58,6 +59,7 @@ export const advanceBattle = (entities, dt, map, relations, onKill = () => {}) =
         }
         advanceUnit(map, entities, unit, Math.min(dt, (distance - contactDistance) / stats.speed))
       } else if (length > 0 && step > 0) {
+        unit.direction = directionOf(dx, dy, unit.direction)
         unit.x += (dx / length) * step
         unit.y += (dy / length) * step
       }
@@ -69,6 +71,7 @@ export const advanceBattle = (entities, dt, map, relations, onKill = () => {}) =
       }
     }
 
+    unit.direction = directionOf(enemy.x - unit.x, enemy.y - unit.y, unit.direction)
     unit.target = null
     unit.path = []
     // наносим фиксированный урон не чаще, чем attackSpeed ударов в секунду

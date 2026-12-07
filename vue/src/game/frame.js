@@ -22,7 +22,7 @@ export const advanceFrame = (entities, events, dt, map, relations) => {
   // чтобы они не блокировали следующие события в очереди.
   const activate = (unit) => {
     let event = firstOrder(unit)
-    while (event?.type === ORDER_TYPES.ATTACK && !canAttack(unit, byId.get(event.targetId))) {
+    while (event?.type === ORDER_TYPES.ATTACK && !canAttack(unit, byId.get(event.targetId), relations)) {
       finish(event)
       event = firstOrder(unit)
     }
@@ -71,7 +71,7 @@ export const advanceFrame = (entities, events, dt, map, relations) => {
 
     if (event.type === ORDER_TYPES.ATTACK) {
       // Атака завершается, когда цель погибла или перестала быть доступна.
-      if (!canAttack(unit, nextEntities.find((entity) => entity.id === event.targetId))) {
+      if (!canAttack(unit, nextEntities.find((entity) => entity.id === event.targetId), relations)) {
         finish(event)
         activate(unit)
       }

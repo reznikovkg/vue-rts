@@ -112,8 +112,10 @@ test('сохранение восстанавливает активный ма�
   const unitId = state.entities[0].id
   let orders = addOrders([],1,[unitId],{type:ORDER_TYPES.MOVE,target:{x:0,y:-5}},false)
   orders = addOrders(orders.events,orders.nextEventId,[unitId],{type:ORDER_TYPES.MOVE,target:{x:5,y:5}},true)
-  Object.assign(state,orders,{phase:'running',viewport:{width:800,height:600},visibility:{group1:{opened:{'0,0':true}}}})
+  Object.assign(state,orders,{phase:'running',viewport:{width:800,height:600}})
   game.mutations.TICK(state,.1)
+  const visibility = JSON.parse(JSON.stringify(state.visibility))
+  assert.ok(visibility.group1?.visible)
   const disk = storage()
   saveGame(disk,1,state)
   const saved = loadGame(disk,1), expected = JSON.parse(JSON.stringify(state.events)), pos = state.entities[0].x
@@ -121,7 +123,7 @@ test('сохранение восстанавливает активный ма�
   game.mutations.RESTORE_GAME(state,saved)
   assert.equal(state.phase,'paused'); assert.deepEqual(state.events,expected)
   assert.equal(state.entities[0].x,pos); assert.equal(state.elapsedSeconds,.1)
-  assert.deepEqual(state.visibility,{group1:{opened:{'0,0':true}}})
+  assert.deepEqual(state.visibility,visibility)
   assert.equal(state.viewport.width,800)
   assert.ok(getNextEntityId() > Math.max(...state.entities.map(e => e.id)))
   game.mutations.SET_PHASE(state,'running')

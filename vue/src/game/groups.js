@@ -14,6 +14,7 @@ export const createGroup = (index) => {
   return {
     id: `group${index}`,
     resources: createResources(),
+    nationNumber: index,
     name: `Клан ${totem}${round > 1 ? ` ${round}` : ''}`,
     color: PALETTE[index - 1] ?? `hsl(${(index * 137.508) % 360} 70% 66%)`,
   }

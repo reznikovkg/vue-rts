@@ -30,13 +30,13 @@
       <SaveLoadPanel />
       <div class="game-page__divider"></div>
       <div class="game-page__header">
-        <div class="game-page__title">Кланы</div>
+        <div class="game-page__title">Нации (кланы)</div>
         <button
           type="button"
           class="game-page__add"
           :disabled="finished"
           @click="addGroup"
-        >+ Клан</button>
+        >+ Нация</button>
       </div>
       <!-- кланов может быть сколько угодно: длинный список прокручивается -->
       <div class="game-page__groups">
@@ -48,12 +48,13 @@
         >
           <i class="game-page__dot" :style="row.dotStyle"></i>
           <span>{{ row.name }}</span>
-          <span class="game-page__count">{{ row.units }} бойц. · {{ row.buildings }} зд.</span>
+          <span class="game-page__count">{{ row.observed ? `${row.units} бойц. · ${row.buildings} зд.` : `${row.units} бойц. · ${row.buildings} зд. (видно)` }}</span>
         </div>
       </div>
       <details class="scenario-balances"><summary>Балансы наций</summary>
         <div v-for="group in groups" :key="group.id">{{ group.name }}: Д {{ group.resources.wood }} · К {{ group.resources.stone }} · Р {{ group.resources.ore }} · З {{ group.resources.gold }}</div>
       </details>
+      <DiplomacyPanel />
     </div>
 
     <div v-if="finished" class="game-page__result">
@@ -86,6 +87,7 @@ import BuildPanel from '@/components/game/BuildPanel.vue'
 import VictorySettings from '@/components/game/VictorySettings.vue'
 import SaveLoadPanel from '@/components/game/SaveLoadPanel.vue'
 import StatisticsPanel from '@/components/game/StatisticsPanel.vue'
+import DiplomacyPanel from '@/components/game/DiplomacyPanel.vue'
 import GameField from '@/components/game/GameField.vue'
 import MiniMap from '@/components/game/MiniMap.vue'
 import SelectionPanel from '@/components/game/SelectionPanel.vue'
@@ -123,14 +125,16 @@ const winnerDotStyle = computed(() => ({ background: winner.value?.color }))
 
 // строка группы: сколько осталось бойцов и зданий, выбыла ли группа
 const groupRows = computed(() => groups.value.map((group) => {
-  const entities = store.state.game.entities.filter((entity) => entity.groupId === group.id)
+  const observed = group.id === store.state.game.buildGroupId || finished.value
+  const entities = (observed ? store.state.game.entities : store.getters['game/getVisibleEntities']).filter((entity) => entity.groupId === group.id)
   return {
     id: group.id,
     name: group.name,
     dotStyle: { background: group.color },
+    observed,
     units: entities.filter(isUnit).length,
     buildings: entities.filter(isBuilding).length,
-    classes: { 'game-page__group--eliminated': !entities.length },
+    classes: { 'game-page__group--eliminated': observed && !entities.length },
   }
 }))
 

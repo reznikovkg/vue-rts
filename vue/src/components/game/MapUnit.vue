@@ -46,18 +46,14 @@
       class="map-unit__hull"
     />
 
-    <g v-else :transform="place">
-      <!-- поворот к цели, затем анимация позы: transform у этих групп не пересекается -->
-      <g :transform="facing">
-        <g class="map-unit__pose" :class="pose">
-          <component
-            :is="shape.tag"
-            v-for="(shape, index) in figure"
-            :key="index"
-            v-bind="shape"
-          />
-        </g>
-      </g>
+    <g v-else :class="{ 'map-unit__pose--hit': hit }">
+      <polygon :points="cube.left" :class="`map-unit__wall--${cube.leftSide}`" />
+      <polygon :points="cube.right" :class="`map-unit__wall--${cube.rightSide}`" />
+      <polygon :points="cube.roof" class="map-unit__body" />
+      <polygon :points="cube.back" class="map-unit__back-mark" />
+      <polygon :points="cube.arrow" class="map-unit__front-mark" />
+      <circle v-if="type.attackRange > 1" :cx="unit.x - type.size * .8" :cy="unit.y - type.size * .8" r=".13" fill="#f4d278" stroke="none" />
+      <title>{{ type.name }}</title>
     </g>
   </g>
 </template>
@@ -67,7 +63,8 @@ import { computed, ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import { shipPoints, UNIT_TYPES } from '@/game/entities'
 import { colorOf } from '@/game/groups'
-import { FIGURES, toPoints, UPRIGHT } from '@/game/visuals'
+import { toPoints } from '@/game/visuals'
+import { unitLook } from '@/game/unit-look'
 
 const FINISH_SIZE = 0.5
 const HIT_TIME = 200 // мс, вспышка при попадании
@@ -84,22 +81,9 @@ const selected = computed(() => store.getters['game/isSelected'](props.unit.id))
 const classes = computed(() => ({ 'map-unit--selected': selected.value }))
 const orders = computed(() => store.getters['game/getUnitEvents'](props.unit.id))
 const colorStyle = computed(() => ({ '--color': colorOf(group.value) }))
-const hull = computed(() => (type.value.ship ? shipPoints(props.unit.x, props.unit.y, type.value.size) : null))
+const hull = computed(() => (type.value.ship ? shipPoints(props.unit.x, props.unit.y, type.value.size, props.unit.direction) : null))
 
-// фигурка стоит в точке персонажа, размер по size (фигурки нарисованы для 0.8)
-const place = computed(() => `translate(${props.unit.x} ${props.unit.y}) ${UPRIGHT} scale(${type.value.size / 0.8})`)
-const figure = computed(() => (FIGURES[props.unit.type] ?? []).map(({ part, ...shape }) => ({ ...shape, class: `map-unit__${part}` })))
-
-// куда смотрит: на цель атаки, иначе куда шел последний раз (вправо на экране - рост x - y)
-const lastDirection = ref(1)
-watch(() => props.unit.x - props.unit.y, (now, before) => {
-  if (now !== before) lastDirection.value = Math.sign(now - before)
-})
-const enemy = computed(() => findEntity(props.unit.attackTargetId))
-const facing = computed(() => {
-  const direction = enemy.value ? Math.sign(enemy.value.x - enemy.value.y - (props.unit.x - props.unit.y)) || 1 : lastDirection.value
-  return direction < 0 ? 'scale(-1 1)' : ''
-})
+const cube = computed(() => unitLook(props.unit, type.value.size))
 
 // попадание: здоровье упало - короткая вспышка
 const hit = ref(false)
@@ -109,14 +93,7 @@ watch(() => props.unit.hp, (now, before) => {
   setTimeout(() => (hit.value = false), HIT_TIME)
 })
 
-// поза: идет, бьет (стоит рядом с целью) или вспыхивает от удара
-const pose = computed(() => ({
-  'map-unit__pose--walk': !!props.unit.target,
-  'map-unit__pose--strike': !!enemy.value && !props.unit.target,
-  'map-unit__pose--hit': hit.value,
-}))
-
-const findEntity = (id) => store.state.game.entities.find((entity) => entity.id === id)
+const findEntity = (id) => store.getters['game/getVisibleEntities'].find((entity) => entity.id === id)
 
 const attackTarget = computed(() => findEntity(orders.value[0]?.targetId))
 const attackLine = computed(() => attackTarget.value && {
@@ -131,7 +108,8 @@ const finishBox = computed(() => finish.value && {
 // текущий путь в обход зданий, затем точки следующих приказов из очереди
 const routePoints = computed(() => {
   const active = props.unit.activeEventId === orders.value[0]?.id
-  const path = active && props.unit.target ? [props.unit.target, ...props.unit.path] : []
+  const hiddenAttack = orders.value[0]?.type === 'attack' && !findEntity(orders.value[0].targetId)
+  const path = active && props.unit.target && !hiddenAttack ? [props.unit.target, ...props.unit.path] : []
   const queued = orders.value.slice(path.length ? 1 : 0, 8)
     .map((order) => (order.type === 'move' ? order.target : findEntity(order.targetId)))
     .filter(Boolean)
@@ -159,6 +137,12 @@ const onToggle = () => props.actions.toggleSelected(props.unit.id)
   }
 
   // цвета частей фигурки
+  &__wall--front { fill: color-mix(in srgb, var(--color) 82%, #fff); }
+  &__wall--side { fill: color-mix(in srgb, var(--color) 60%, #111); }
+  &__wall--back { fill: color-mix(in srgb, var(--color) 35%, #111); }
+  &__front-mark { fill: #fff; stroke: none; }
+  &__back-mark { fill: #151515; stroke: none; }
+
   &__body {
     fill: var(--color);
   }

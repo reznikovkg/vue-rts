@@ -11,7 +11,7 @@
 
     <!-- погибшие: вспышка цвета группы, расходится и гаснет -->
     <circle
-      v-for="death in deaths"
+      v-for="death in visibleDeaths"
       :key="death.id"
       v-bind="death.circle"
       class="map-effects__death"
@@ -19,7 +19,7 @@
 
     <!-- куда отдан приказ: расходящееся кольцо, красное - атака -->
     <circle
-      v-for="marker in markers"
+      v-for="marker in visibleMarkers"
       :key="marker.id"
       v-bind="marker.circle"
       class="map-effects__marker"
@@ -34,6 +34,7 @@ import { screenToWorld } from '@/game/camera'
 import { isUnit, typeOf } from '@/game/entities'
 import { colorOf } from '@/game/groups'
 import { PHASES } from '@/store/game'
+import { pointVisible } from '@/game/visibility'
 
 const EFFECT_TIME = 700 // мс, столько же длится css-анимация
 const MARKER_RADIUS = 0.7
@@ -44,6 +45,10 @@ const deaths = ref([])
 let nextId = 1
 
 const entities = computed(() => store.state.game.entities)
+const visibleEntities = computed(() => store.getters['game/getVisibleEntities'])
+const effectVisible = effect => pointVisible(store.getters['game/getVisibility'],{x:effect.circle.cx,y:effect.circle.cy})
+const visibleDeaths = computed(() => deaths.value.filter(effectVisible))
+const visibleMarkers = computed(() => markers.value.filter(effectVisible))
 
 // эффект живет EFFECT_TIME и сам удаляется из списка
 const addEffect = (list, effect) => {
@@ -68,7 +73,7 @@ const onMove = ({ point }) => {
 
 // приказ атаковать: красное кольцо на цели
 const onAttack = ({ targetId }) => {
-  const target = entities.value.find((entity) => entity.id === targetId)
+  const target = visibleEntities.value.find((entity) => entity.id === targetId)
   if (target) addMarker(target, 'map-effects__marker--attack')
 }
 
@@ -84,8 +89,8 @@ watch(entities, (now, before) => {
 
 // атакующий рядом с целью (уже не идет к ней) - рисуем удары
 const strikes = computed(() => {
-  const byId = new Map(entities.value.map((entity) => [entity.id, entity]))
-  return entities.value
+  const byId = new Map(visibleEntities.value.map((entity) => [entity.id, entity]))
+  return visibleEntities.value
     .filter((unit) => isUnit(unit) && unit.attackTargetId !== null && !unit.target && byId.has(unit.attackTargetId))
     .map((unit) => {
       const target = byId.get(unit.attackTargetId)
