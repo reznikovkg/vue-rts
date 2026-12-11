@@ -1,4 +1,4 @@
-import { Unit, type AttackEvent, type AttackTarget, type MoveEvent } from '@/game/Unit'
+import { Unit, type AttackEvent, type AttackTarget, type MoveEvent, type UnitRole } from '@/game/Unit'
 import {
   UNIT_RADIUS,
   canOccupy,
@@ -93,7 +93,7 @@ const attackNearestEnemies = (state: GameState, delta: number) => {
 
   const busy = new Set([...state.events, ...state.attacks].map(event => event.unitId))
   state.units.forEach(unit => {
-    if (busy.has(unit.id) || !state.aggressiveGroups.includes(unit.group)) return
+    if (unit.role !== 'fighter' || busy.has(unit.id) || !state.aggressiveGroups.includes(unit.group)) return
     const point = worldToScreen(unit.x, unit.y)
     const candidates = [
       ...state.units.map(other => ({ kind: 'unit' as const, place: other })),
@@ -218,14 +218,14 @@ export default {
       state.units.forEach(unit => unit.selected = false)
       state.selectedObjectId = id
     },
-    spawnUnit: (state: GameState, objectId: number) => {
+    spawnUnit: (state: GameState, { objectId, role }: { objectId: number; role: UnitRole }) => {
       const object = state.objects.find(object => object.id === objectId)
-      if (!object) return
+      if (!object || object.group !== state.playerGroup) return
       const reserved = state.events.map(event => ({ x: event.x, y: event.y, radius: UNIT_RADIUS }))
       const point = findFreePosition(object.x, object.y, state.units, state.objects, [], reserved,
         (x, y) => getTerrain(x, y) === 'land')
       if (!point) return
-      state.units.push(new Unit(state.nextUnitId++, point.x, point.y, 140, 'land', object.group))
+      state.units.push(new Unit(state.nextUnitId++, point.x, point.y, role === 'worker' ? 120 : 140, 'land', object.group, role))
     },
     destroyUnits: (state: GameState, ids: number[]) => {
       state.units = state.units.filter(unit => !ids.includes(unit.id))
@@ -237,10 +237,10 @@ export default {
       const place = findTarget(state, target)
       if (!place) return
       const attackers = state.units
-        .filter(unit => unitIds.includes(unit.id) && unit.group !== place.group)
+        .filter(unit => unit.role === 'fighter' && unitIds.includes(unit.id) && unit.group !== place.group)
         .map(unit => unit.id)
-      state.attacks = state.attacks.filter(attack => !unitIds.includes(attack.unitId))
-      state.events = state.events.filter(event => !unitIds.includes(event.unitId))
+      state.attacks = state.attacks.filter(attack => !attackers.includes(attack.unitId))
+      state.events = state.events.filter(event => !attackers.includes(event.unitId))
       state.attacks.push(...attackers.map(unitId => ({ unitId, target, cooldown: 0 })))
     },
     stopAttacks: (state: GameState, ids: number[]) => {

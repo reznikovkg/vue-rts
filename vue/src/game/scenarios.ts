@@ -1,4 +1,4 @@
-import { Unit } from './Unit'
+import { Unit, type UnitRole } from './Unit'
 import { snapObject, type MapObject } from './occupancy'
 import type { Terrain } from './terrain'
 
@@ -11,6 +11,7 @@ type UnitSetup = {
   health?: number
   power?: number
   attackSpeed?: number
+  role?: UnitRole
 }
 
 type ObjectSetup = {
@@ -45,6 +46,7 @@ export const scenarios: Scenario[] = [
       { x: -240, y: -120, group: 1, speed: 110 },
       { x: 360, y: -160, group: 2, speed: 190 },
       { x: -200, y: 280, group: 1, speed: 130, terrain: 'water' },
+      { x: 0, y: -120, group: 1, role: 'worker' },
     ],
     objects: [
       { x: 160, y: 80, size: 2, group: 1 },
@@ -93,7 +95,8 @@ export const scenarios: Scenario[] = [
 
 export const createScenario = (scenario: Scenario) => {
   const units = scenario.units.map((setup, index) => {
-    const unit = new Unit(index + 1, setup.x, setup.y, setup.speed ?? 140, setup.terrain, setup.group)
+    const unit = new Unit(index + 1, setup.x, setup.y, setup.speed ?? (setup.role === 'worker' ? 120 : 140),
+      setup.terrain, setup.group, setup.role)
     unit.maxHealth = unit.health = setup.health ?? unit.health
     unit.power = setup.power ?? unit.power
     unit.attackSpeed = setup.attackSpeed ?? unit.attackSpeed

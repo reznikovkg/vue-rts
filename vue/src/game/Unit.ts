@@ -1,5 +1,7 @@
 import type { Terrain } from './terrain'
 
+export type UnitRole = 'fighter' | 'worker'
+
 export type MoveEvent = {
     unitId: number
     x: number
@@ -30,15 +32,21 @@ export class Unit {
     speed: number
     terrain: Terrain
     group: number
+    role: UnitRole
     selected = false
 
-    constructor(id: number, x: number, y: number, speed: number, terrain: Terrain = 'land', group = 1) {
+    constructor(id: number, x: number, y: number, speed: number, terrain: Terrain = 'land', group = 1, role: UnitRole = 'fighter') {
         this.id = id
         this.x = x
         this.y = y
         this.speed = speed
         this.terrain = terrain
         this.group = group
+        this.role = role
+        if (role === 'worker') {
+            this.maxHealth = this.health = 60
+            this.power = 0
+        }
     }
 
     update(delta: number, targetX: number, targetY: number, canMove: (x: number, y: number) => boolean): MoveStatus {

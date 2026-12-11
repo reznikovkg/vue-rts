@@ -21,7 +21,7 @@
       class="unit"
       :transform="`translate(${unitScreen.x} ${unitScreen.y})`"
       role="button"
-      :aria-label="unit.terrain === 'water' ? 'Лодка' : 'Персонаж'"
+      :aria-label="unit.terrain === 'water' ? 'Лодка' : unit.role === 'worker' ? 'Рабочий' : 'Персонаж'"
       :aria-pressed="unit.selected"
       tabindex="0"
       @click.stop="emit('select', $event.shiftKey)"
@@ -33,7 +33,7 @@
     <ellipse rx="12" ry="4" fill="#19261e" opacity="0.42" pointer-events="none" />
     <circle cy="-10" :r="UNIT_RADIUS" fill="transparent" />
     <GameModel
-        :model="unit.terrain === 'water' ? 'boat' : 'guard'"
+        :model="model"
         :view="facing"
         :scale="0.7"
         :color="groupColor(unit.group)"
@@ -58,6 +58,10 @@ const props = defineProps<{ unit: Unit; moveEvent?: MoveEvent; queue?: MoveEvent
 const emit = defineEmits<{ select: [additive: boolean]; target: [queue: boolean] }>()
 
 const unitScreen = computed(() => worldToScreen(props.unit.x, props.unit.y))
+const model = computed(() => {
+  if (props.unit.terrain === 'water') return 'boat'
+  return props.unit.role === 'worker' ? 'worker' : 'guard'
+})
 const facing = ref<UnitFacing>('sw')
 
 watch([() => props.unit, unitScreen], ([unit, point], [previousUnit, previousPoint]) => {

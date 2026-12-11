@@ -55,11 +55,12 @@
       <h2>Здание {{ building.size }}×{{ building.size }}</h2>
       <p>Группа {{ building.group }} · здоровье: {{ building.health }}/{{ building.maxHealth }}</p>
       <div class="buttons">
-        <button type="button" @click="emit('spawn')">Создать персонажа</button>
+        <button type="button" @click="emit('spawn', 'fighter')">Создать персонажа</button>
+        <button type="button" @click="emit('spawn', 'worker')">Создать рабочего</button>
       </div>
     </section>
     <section v-if="units.length">
-      <h2 v-if="units.length === 1">Персонаж #{{ units[0].id }}</h2>
+      <h2 v-if="units.length === 1">{{ units[0].role === 'worker' ? 'Рабочий' : 'Персонаж' }} #{{ units[0].id }}</h2>
       <h2 v-else>Выбрано персонажей: {{ units.length }}</h2>
       <dl v-if="units.length === 1">
         <dt>Группа</dt>
@@ -84,7 +85,7 @@
 
 <script setup lang="ts">
 import type { MapObject } from '@/game/occupancy'
-import type { Unit } from '@/game/Unit'
+import type { Unit, UnitRole } from '@/game/Unit'
 import { ref, watch } from 'vue'
 import { groupColor } from '@/game/groups'
 import { scenarios } from '@/game/scenarios'
@@ -102,7 +103,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   build: [size: number]
   'cancel-build': []
-  spawn: []
+  spawn: [role: UnitRole]
   destroy: []
   'player-group': [group: number]
   pause: [paused: boolean]

@@ -81,7 +81,7 @@ import GameMap from '@/components/pages/GameMap.vue'
 import GameObject from '@/components/pages/GameObject.vue'
 import GameUnit from '@/components/pages/GameUnit.vue'
 import GamePanel from '@/components/pages/GamePanel.vue'
-import type { Unit, MoveEvent, AttackEvent, AttackTarget } from '@/game/Unit'
+import type { Unit, UnitRole, MoveEvent, AttackEvent, AttackTarget } from '@/game/Unit'
 import { UNIT_RADIUS, canPlaceObject, objectCorners, snapObject, type MapObject } from '@/game/occupancy'
 import { worldWidth, worldHeight, gridSize, worldToScreen, screenToWorld } from '@/game/map'
 import { groupColor } from '@/game/groups'
@@ -184,8 +184,8 @@ const selectObject = (id: number) => {
   store.commit('game/selectObject', id)
 }
 
-const spawnUnit = () => {
-  if (selectedObject.value) store.commit('game/spawnUnit', selectedObject.value.id)
+const spawnUnit = (role: UnitRole) => {
+  if (selectedObject.value) store.commit('game/spawnUnit', { objectId: selectedObject.value.id, role })
 }
 
 const destroySelected = () => {
@@ -207,7 +207,7 @@ const attack = (target: AttackTarget, queue: boolean) => {
     onCommand(place.x, place.y, queue)
     return
   }
-  const ids = selectedUnits.value.map(unit => unit.id)
+  const ids = selectedUnits.value.filter(unit => unit.role === 'fighter').map(unit => unit.id)
   if (!ids.length) return
   store.commit('commandQueue/clear', ids)
   store.commit('game/attack', { unitIds: ids, target })
