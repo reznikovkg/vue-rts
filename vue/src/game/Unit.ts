@@ -1,3 +1,5 @@
+import { worldToScreen } from './map'
+import { facingFromStep, type UnitFacing } from './facing'
 import type { Terrain } from './terrain'
 import type { ResourceStock } from './resources'
 
@@ -36,6 +38,7 @@ export class Unit {
     role: UnitRole
     cargo: ResourceStock | null = null
     selected = false
+    facing: UnitFacing = 'sw'
 
     constructor(id: number, x: number, y: number, speed: number, terrain: Terrain = 'land', group = 1, role: UnitRole = 'fighter') {
         this.id = id
@@ -51,6 +54,13 @@ export class Unit {
         }
     }
 
+    private moveTo(x: number, y: number) {
+        const step = worldToScreen(x - this.x, y - this.y)
+        this.facing = facingFromStep(step.x, step.y) ?? this.facing
+        this.x = x
+        this.y = y
+    }
+
     update(delta: number, targetX: number, targetY: number, canMove: (x: number, y: number) => boolean): MoveStatus {
         const dx = targetX - this.x
         const dy = targetY - this.y
@@ -58,8 +68,7 @@ export class Unit {
         const step = this.speed * delta
 
         if (distance <= step && canMove(targetX, targetY)) {
-            this.x = targetX
-            this.y = targetY
+            this.moveTo(targetX, targetY)
             return 'arrived'
         }
         if (distance === 0) return 'arrived'
@@ -71,8 +80,7 @@ export class Unit {
             const nextX = this.x + (dx * cos - dy * sin) / distance * length
             const nextY = this.y + (dx * sin + dy * cos) / distance * length
             if (canMove(nextX, nextY)) {
-                this.x = nextX
-                this.y = nextY
+                this.moveTo(nextX, nextY)
                 return 'moving'
             }
         }

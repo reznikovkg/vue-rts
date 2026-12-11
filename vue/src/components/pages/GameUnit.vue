@@ -30,11 +30,14 @@
       @keydown.space.stop.prevent="emit('select', $event.shiftKey)"
   >
     <ellipse v-if="unit.selected" rx="18" ry="9" fill="none" stroke="#ffe08a" stroke-width="2" />
+    <g v-if="unit.selected" pointer-events="none" :transform="`rotate(${facingAngle(unit.facing)})`">
+      <path d="M 22 0 L 16 -3 L 16 3 Z" fill="#ffe08a" />
+    </g>
     <ellipse rx="12" ry="4" fill="#19261e" opacity="0.42" pointer-events="none" />
     <circle cy="-10" :r="UNIT_RADIUS" fill="transparent" />
     <GameModel
         :model="model"
-        :view="facing"
+        :view="unit.facing"
         :scale="0.7"
         :color="groupColor(unit.group)"
     />
@@ -52,13 +55,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 import GameModel from './GameModel.vue'
 import type { Unit, MoveEvent } from '@/game/Unit'
 import { UNIT_RADIUS } from '@/game/occupancy'
 import { worldToScreen } from '@/game/map'
 import { groupColor } from '@/game/groups'
-import { facingFromStep, type UnitFacing } from '@/game/facing'
+import { facingAngle } from '@/game/facing'
 import { GATHER_INTERVAL } from '@/game/resources'
 
 const props = defineProps<{ unit: Unit; moveEvent?: MoveEvent; queue?: MoveEvent[]; gatherElapsed?: number | null }>()
@@ -71,16 +74,6 @@ const model = computed(() => {
   if (props.unit.terrain === 'water') return 'boat'
   if (props.unit.role === 'worker') return props.unit.cargo ? 'worker-loaded' : 'worker'
   return 'guard'
-})
-const facing = ref<UnitFacing>('sw')
-
-watch([() => props.unit, unitScreen], ([unit, point], [previousUnit, previousPoint]) => {
-  if (unit !== previousUnit) {
-    facing.value = 'sw'
-    return
-  }
-  // Use the actual step, including any sidestep around a collision.
-  facing.value = facingFromStep(point.x - previousPoint.x, point.y - previousPoint.y) ?? facing.value
 })
 
 const targetScreen = computed(() => worldToScreen(
