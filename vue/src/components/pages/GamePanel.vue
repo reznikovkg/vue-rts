@@ -41,15 +41,16 @@
         <button
             v-for="size in buildingSizes"
             :key="size"
+            :disabled="!canAfford(stock, buildingCost(size))"
             type="button"
             :class="{ active: buildKind === 'building' && buildSize === size }"
             @click="emit('build', size, 'building')"
         >
-          Здание {{ size }}×{{ size }}
+          Здание {{ size }}×{{ size }} · {{ describeCost(buildingCost(size)) }}
         </button>
         <button type="button" :class="{ active: buildSize && buildKind === 'warehouse' }"
-                @click="emit('build', 2, 'warehouse')">
-          Склад 2×2
+                :disabled="!canAfford(stock, buildingCost(2, 'warehouse'))" @click="emit('build', 2, 'warehouse')">
+          Склад 2×2 · {{ describeCost(buildingCost(2, 'warehouse')) }}
         </button>
         <button v-if="buildSize" type="button" @click="emit('cancel-build')">Отмена</button>
       </div>
@@ -68,8 +69,8 @@
       <h2>{{ building.kind === 'warehouse' ? 'Склад' : 'Здание' }} {{ building.size }}×{{ building.size }}</h2>
       <p>Группа {{ building.group }} · здоровье: {{ building.health }}/{{ building.maxHealth }}</p>
       <div v-if="building.kind === 'building'" class="buttons">
-        <button type="button" @click="emit('spawn', 'fighter')">Создать персонажа</button>
-        <button type="button" @click="emit('spawn', 'worker')">Создать рабочего</button>
+        <button type="button" :disabled="building.group !== playerGroup || !canAfford(stock, unitCosts.fighter)" @click="emit('spawn', 'fighter')">Создать персонажа · {{ describeCost(unitCosts.fighter) }}</button>
+        <button type="button" :disabled="building.group !== playerGroup || !canAfford(stock, unitCosts.worker)" @click="emit('spawn', 'worker')">Создать рабочего · {{ describeCost(unitCosts.worker) }}</button>
       </div>
     </section>
     <section v-if="units.length">
@@ -104,6 +105,7 @@
 </template>
 
 <script setup lang="ts">
+import { buildingCost, unitCosts, describeCost, canAfford } from '@/game/economy'
 import type { Building } from '@/game/occupancy'
 import type { Unit, UnitRole } from '@/game/Unit'
 import { computed, ref, watch } from 'vue'

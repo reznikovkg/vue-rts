@@ -95,7 +95,8 @@ import type { Unit, UnitRole, MoveEvent, AttackEvent, AttackTarget } from '@/gam
 import { UNIT_RADIUS, canPlaceObject, objectCorners, snapObject, type Building, type MapObject } from '@/game/occupancy'
 import { worldWidth, worldHeight, gridSize, worldToScreen, screenToWorld } from '@/game/map'
 import { groupColor } from '@/game/groups'
-import { emptyStock, type GatherEvent, type ResourceType } from '@/game/resources'
+import { groupStores, totalStock, canAfford, buildingCost } from '@/game/economy'
+import { type GatherEvent } from '@/game/resources'
 
 const store = useStore()
 const units = computed(() => store.state.game.units as Unit[])
@@ -112,14 +113,7 @@ const busyIds = () => new Set([...events.value, ...attacks.value, ...gathering.v
 const paused = computed(() => store.state.game.paused as boolean)
 const winner = computed(() => store.state.game.winner as number | null)
 const playerGroup = computed(() => store.state.game.playerGroup as number)
-const stock = computed(() => {
-  const total = emptyStock()
-  for (const object of objects.value) {
-    if (object.kind !== 'warehouse' || object.group !== playerGroup.value) continue
-    for (const type of Object.keys(total) as ResourceType[]) total[type] += object.stock[type]
-  }
-  return total
-})
+const stock = computed(() => totalStock(groupStores(store.state.game.reserves[playerGroup.value], objects.value, playerGroup.value)))
 const groups = computed(() => [...new Set([
   playerGroup.value,
   ...units.value.map(unit => unit.group),
@@ -180,7 +174,7 @@ const ghost = computed(() => buildSize.value && pointer.value
 const ghostPoints = computed(() => ghost.value
   ? objectCorners(ghost.value).map(point => `${point.x},${point.y}`).join(' ')
   : '')
-const ghostValid = computed(() => !!ghost.value && canPlaceObject(ghost.value, units.value, objects.value))
+const ghostValid = computed(() => !!ghost.value && canAfford(stock.value, buildingCost(ghost.value.size, buildKind.value)) && canPlaceObject(ghost.value, units.value, objects.value))
 
 const onPointerMove = (x: number, y: number) => {
   pointer.value = { x, y }

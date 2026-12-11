@@ -1,3 +1,5 @@
+import { startingStock, groupStores, spend, unitCosts, buildingCost } from '@/game/economy'
+import type { ResourceStock } from '@/game/resources'
 import { Unit, type AttackEvent, type AttackTarget, type MoveEvent, type UnitRole } from '@/game/Unit'
 import {
   UNIT_RADIUS,
@@ -17,6 +19,7 @@ import { updateGathering } from '@/game/gathering'
 import { emptyStock, type GatherEvent } from '@/game/resources'
 
 type GameState = {
+  reserves: Record<number, ResourceStock>
   units: Unit[]
   objects: MapObject[]
   events: MoveEvent[]
@@ -138,6 +141,7 @@ const scenarioState = (index: number) => {
   const scenario = scenarios[index]
   const { units, objects } = createScenario(scenario)
   return {
+    reserves: Object.fromEntries(aliveGroups({ units, objects }).map(group => [group, startingStock()])),
     units,
     objects,
     events: [],
@@ -235,7 +239,7 @@ export default {
       const reserved = state.events.map(event => ({ x: event.x, y: event.y, radius: UNIT_RADIUS }))
       const point = findFreePosition(object.x, object.y, state.units, state.objects, [], reserved,
         (x, y) => getTerrain(x, y) === 'land')
-      if (!point) return
+      if (!point || !spend(groupStores(state.reserves[object.group], state.objects, object.group), unitCosts[role])) return
       state.units.push(new Unit(state.nextUnitId++, point.x, point.y, role === 'worker' ? 120 : 140, 'land', object.group, role))
     },
     destroyUnits: (state: GameState, ids: number[]) => {
@@ -283,6 +287,8 @@ export default {
     },
     placeBuilding: (state: GameState, building: { x: number; y: number; size: number; kind?: Building['kind'] }) => {
       if (!canPlaceObject(building, state.units, state.objects)) return
+      if (!Number.isInteger(building.size) || building.size < 1 || building.size > 4) return
+      if (!spend(groupStores(state.reserves[state.playerGroup], state.objects, state.playerGroup), buildingCost(building.size, building.kind))) return
       const health = 150 * building.size
       const object = { ...building, id: state.nextObjectId++, group: state.playerGroup, maxHealth: health, health }
       state.objects.push(building.kind === 'warehouse'
