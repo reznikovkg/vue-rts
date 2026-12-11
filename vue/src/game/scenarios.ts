@@ -23,6 +23,7 @@ type ObjectSetup = (Omit<Building, 'id' | 'health' | 'maxHealth' | 'kind'> & { k
   | Omit<ResourceNode, 'id'>
 
 export type Scenario = {
+  draftId?: string
   map?: TileMap
   player?: number
   reserves?: Record<number, ResourceStock>

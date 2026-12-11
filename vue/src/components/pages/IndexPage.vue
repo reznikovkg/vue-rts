@@ -54,7 +54,7 @@
             группа {{ winner }}{{ winner === playerGroup ? ' — это вы!' : '' }}
           </span>
           <span v-else>Ничья: на карте никого не осталось</span>
-          <button type="button" @click="loadScenario(store.state.game.scenarioIndex)">Сыграть ещё раз</button>
+          <button type="button" @click="loadScenario()">Сыграть ещё раз</button>
         </div>
         <div v-else-if="paused" class="map-message">Пауза</div>
       </template>
@@ -68,7 +68,7 @@
         :groups="groups"
         :player-group="playerGroup"
         :paused="paused"
-        :scenario-index="store.state.game.scenarioIndex"
+        :scenario-index="scenarioIndex"
         :game-over="winner !== null"
         :stock="stock"
         @build="startBuilding"
@@ -85,7 +85,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, toRaw } from 'vue'
+import { scenarios } from '@/game/scenarios'
 import { useStore } from 'vuex'
 import GameMap from '@/components/pages/GameMap.vue'
 import GameObject from '@/components/pages/GameObject.vue'
@@ -146,7 +147,11 @@ const setPaused = (value: boolean) => {
   store.commit('game/setPaused', value)
 }
 
-const loadScenario = (index: number) => {
+const scenarioIndex = computed(() => {
+  const active = toRaw(store.state.game.scenario)
+  return Math.max(0, scenarios.findIndex(item => active.draftId ? item.draftId === active.draftId : item === active))
+})
+const loadScenario = (index?: number) => {
   buildSize.value = null
   store.commit('commandQueue/reset')
   store.commit('game/loadScenario', index)

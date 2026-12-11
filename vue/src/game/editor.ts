@@ -12,7 +12,7 @@ export type Draft = {
   sides: { stock: ResourceStock; aggressive: boolean }[]; player: number
 }
 export const newDraft = (size: number): Draft => ({
-  id: Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join(''), name: 'Новый сценарий', size, water: Array(size * size).fill(false), placements: [],
+  id: Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join(''), name: 'Новая карта', size, water: Array(size * size).fill(false), placements: [],
   sides: [false, true].map(aggressive => ({ stock: startingStock(), aggressive })), player: 1,
 })
 
@@ -26,7 +26,7 @@ export const footprint = (size: number, p: Placement) => {
 
 export const toScenario = (d: Draft): Scenario => {
   const scenario: Scenario = {
-    name: d.name, description: 'Пользовательская карта ' + d.size + ' × ' + d.size,
+    draftId: d.id, name: d.name, description: 'Пользовательская карта ' + d.size + ' × ' + d.size,
     map: { size: d.size, water: d.water.slice() }, player: d.player,
     reserves: Object.fromEntries(d.sides.map((side, i) => [i + 1, { ...side.stock }])),
     units: [], objects: [], aggressiveGroups: d.sides.flatMap((side, i) => side.aggressive ? [i + 1] : []),
@@ -49,6 +49,11 @@ export const toScenario = (d: Draft): Scenario => {
 export const stockValid = (s: ResourceStock) => resourceTypes.every(k => Number.isSafeInteger(s[k]) && s[k] >= 0)
 const storageKey = 'vue-rts.editor.v1'
 export const readDrafts = (): Draft[] => JSON.parse(localStorage.getItem(storageKey) ?? '[]')
+export const deleteDraft = (id: string) => {
+  const remaining = readDrafts().filter(draft => draft.id !== id)
+  localStorage.setItem(storageKey, JSON.stringify(remaining))
+  return remaining
+}
 export const writeDraft = (draft: Draft) => {
   const drafts = readDrafts()
   const index = drafts.findIndex(d => d.id === draft.id)

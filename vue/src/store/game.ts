@@ -14,7 +14,7 @@ import {
 import { activeMap, worldToScreen, screenToWorld } from '@/game/map'
 import { getTerrain } from '@/game/terrain'
 import { findPath } from '@/game/pathfinding'
-import { scenarios, createScenario } from '@/game/scenarios'
+import { scenarios, createScenario, type Scenario } from '@/game/scenarios'
 import { updateGathering } from '@/game/gathering'
 import { emptyStock, type GatherEvent } from '@/game/resources'
 
@@ -27,7 +27,7 @@ type GameState = {
   gathering: GatherEvent[]
   playerGroup: number
   paused: boolean
-  scenarioIndex: number
+  scenario: Scenario
   aggressiveGroups: number[]
   aggressionTimer: number
   startGroupCount: number
@@ -135,8 +135,7 @@ const checkGameEnd = (state: GameState) => {
   state.gathering = []
 }
 
-const scenarioState = (index: number) => {
-  const scenario = scenarios[index]
+const scenarioState = (scenario: Scenario) => {
   activeMap.value = scenario.map
   const { units, objects } = createScenario(scenario)
   return {
@@ -149,7 +148,7 @@ const scenarioState = (index: number) => {
     gathering: [],
     playerGroup: scenario.player ?? 1,
     paused: false,
-    scenarioIndex: index,
+    scenario,
     aggressiveGroups: scenario.aggressiveGroups,
     aggressionTimer: 0,
     startGroupCount: aliveGroups({ units, objects }).length,
@@ -212,10 +211,10 @@ const updateAttacks = (state: GameState, delta: number) => {
 
 export default {
   namespaced: true,
-  state: (): GameState => scenarioState(0),
+  state: (): GameState => scenarioState(scenarios[0]),
   mutations: {
-    loadScenario: (state: GameState, index: number) => {
-      Object.assign(state, scenarioState(index))
+    loadScenario: (state: GameState, index?: number) => {
+      Object.assign(state, scenarioState(index === undefined ? state.scenario : scenarios[index]))
     },
     selectUnits: (state: GameState, ids: number[]) => {
       state.units.forEach(unit => unit.selected = ids.includes(unit.id))
