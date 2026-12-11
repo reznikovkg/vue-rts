@@ -42,19 +42,32 @@
             v-for="size in buildingSizes"
             :key="size"
             type="button"
-            :class="{ active: buildSize === size }"
-            @click="emit('build', size)"
+            :class="{ active: buildKind === 'building' && buildSize === size }"
+            @click="emit('build', size, 'building')"
         >
           Здание {{ size }}×{{ size }}
+        </button>
+        <button type="button" :class="{ active: buildSize && buildKind === 'warehouse' }"
+                @click="emit('build', 2, 'warehouse')">
+          Склад 2×2
         </button>
         <button v-if="buildSize" type="button" @click="emit('cancel-build')">Отмена</button>
       </div>
       <p v-if="buildSize">ЛКМ по карте — поставить здание, ПКМ — отмена.</p>
     </section>
+    <section>
+      <h2>Запасы группы {{ playerGroup }}</h2>
+      <dl>
+        <template v-for="(label, type) in resourceNames" :key="type">
+          <dt>{{ label }}</dt>
+          <dd>{{ stock[type] }}</dd>
+        </template>
+      </dl>
+    </section>
     <section v-if="building">
-      <h2>Здание {{ building.size }}×{{ building.size }}</h2>
+      <h2>{{ building.kind === 'warehouse' ? 'Склад' : 'Здание' }} {{ building.size }}×{{ building.size }}</h2>
       <p>Группа {{ building.group }} · здоровье: {{ building.health }}/{{ building.maxHealth }}</p>
-      <div class="buttons">
+      <div v-if="building.kind === 'building'" class="buttons">
         <button type="button" @click="emit('spawn', 'fighter')">Создать персонажа</button>
         <button type="button" @click="emit('spawn', 'worker')">Создать рабочего</button>
       </div>
@@ -84,24 +97,27 @@
 </template>
 
 <script setup lang="ts">
-import type { MapObject } from '@/game/occupancy'
+import type { Building } from '@/game/occupancy'
 import type { Unit, UnitRole } from '@/game/Unit'
 import { ref, watch } from 'vue'
 import { groupColor } from '@/game/groups'
 import { scenarios } from '@/game/scenarios'
+import { resourceNames, type ResourceStock } from '@/game/resources'
 
 const props = defineProps<{
   buildSize: number | null
-  building?: MapObject
+  buildKind: Building['kind']
+  building?: Building
   units: Unit[]
   groups: number[]
   playerGroup: number
   paused: boolean
   scenarioIndex: number
   gameOver: boolean
+  stock: ResourceStock
 }>()
 const emit = defineEmits<{
-  build: [size: number]
+  build: [size: number, kind: Building['kind']]
   'cancel-build': []
   spawn: [role: UnitRole]
   destroy: []
@@ -112,7 +128,6 @@ const emit = defineEmits<{
 
 const chosenScenario = ref(props.scenarioIndex)
 watch(() => props.scenarioIndex, index => chosenScenario.value = index)
-
 const buildingSizes = [1, 2, 3, 4]
 </script>
 

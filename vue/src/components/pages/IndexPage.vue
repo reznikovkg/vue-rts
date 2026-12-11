@@ -5,6 +5,7 @@
     <p>Камера: WASD или стрелки, масштаб: колесо мыши, пауза: P.</p>
     <p>Здания строятся из панели навигации под картой. ЛКМ по зданию — выбрать и создавать персонажей, ЛКМ по персонажу — выбрать, рамка мышью — выбрать группу, Shift+ЛКМ или Shift+рамка — добавить к выделению, ПКМ — идти к точке, ПКМ по врагу — атаковать, Shift+ПКМ — добавить команду в очередь.</p>
 
+
     <GameMap
         @tick="nextFrame"
         @background-click="onBackgroundClick"
@@ -14,14 +15,18 @@
     >
       <template v-for="entity in visibleEntities" :key="`${entity.kind}-${entity.item.id}`">
         <GameObject
-            v-if="entity.kind === 'object'"
+            v-if="entity.kind === 'object' && entity.item.kind !== 'resource'"
             :object="entity.item"
             :selected="entity.item.id === selectedObject?.id"
             @select="selectObject(entity.item.id)"
             @target="queue => attack({ kind: 'object', id: entity.item.id }, queue)"
         />
+        <GameResource
+            v-else-if="entity.kind === 'object' && entity.item.kind === 'resource'"
+            :node="entity.item"
+        />
         <GameUnit
-            v-else
+            v-else-if="entity.kind === 'unit'"
             :unit="entity.item"
             :move-event="events.find(event => event.unitId === entity.item.id)"
             :queue="store.state.commandQueue.byUnit[entity.item.id]"
@@ -54,6 +59,7 @@
 
     <GamePanel
         :build-size="buildSize"
+        :build-kind="buildKind"
         :building="selectedObject"
         :units="selectedUnits"
         :groups="groups"
@@ -61,7 +67,8 @@
         :paused="paused"
         :scenario-index="store.state.game.scenarioIndex"
         :game-over="winner !== null"
-        @build="size => buildSize = size"
+        :stock="stock"
+        @build="startBuilding"
         @cancel-build="buildSize = null"
         @spawn="spawnUnit"
         @destroy="destroySelected"
@@ -81,10 +88,12 @@ import GameMap from '@/components/pages/GameMap.vue'
 import GameObject from '@/components/pages/GameObject.vue'
 import GameUnit from '@/components/pages/GameUnit.vue'
 import GamePanel from '@/components/pages/GamePanel.vue'
+import GameResource from '@/components/pages/GameResource.vue'
 import type { Unit, UnitRole, MoveEvent, AttackEvent, AttackTarget } from '@/game/Unit'
-import { UNIT_RADIUS, canPlaceObject, objectCorners, snapObject, type MapObject } from '@/game/occupancy'
+import { UNIT_RADIUS, canPlaceObject, objectCorners, snapObject, type Building, type MapObject } from '@/game/occupancy'
 import { worldWidth, worldHeight, gridSize, worldToScreen, screenToWorld } from '@/game/map'
 import { groupColor } from '@/game/groups'
+import { emptyStock, type ResourceType } from '@/game/resources'
 
 const store = useStore()
 const units = computed(() => store.state.game.units as Unit[])
@@ -100,13 +109,22 @@ const busyIds = () => new Set([...events.value, ...attacks.value].map(event => e
 const paused = computed(() => store.state.game.paused as boolean)
 const winner = computed(() => store.state.game.winner as number | null)
 const playerGroup = computed(() => store.state.game.playerGroup as number)
+const stock = computed(() => {
+  const total = emptyStock()
+  for (const object of objects.value) {
+    if (object.kind !== 'warehouse' || object.group !== playerGroup.value) continue
+    for (const type of Object.keys(total) as ResourceType[]) total[type] += object.stock[type]
+  }
+  return total
+})
 const groups = computed(() => [...new Set([
   playerGroup.value,
   ...units.value.map(unit => unit.group),
-  ...objects.value.map(object => object.group),
+  ...objects.value.flatMap(object => object.kind === 'resource' ? [] : [object.group]),
 ])].sort((a, b) => a - b))
 const selectedUnits = computed(() => units.value.filter(unit => unit.selected))
-const selectedObject = computed(() => objects.value.find(object => object.id === store.state.game.selectedObjectId))
+const selectedObject = computed(() => objects.value.find((object): object is Building =>
+  object.kind !== 'resource' && object.id === store.state.game.selectedObjectId))
 
 const nextFrame = (delta: number) => {
   const activeBefore = busyIds()
@@ -146,6 +164,11 @@ onMounted(() => window.addEventListener('keydown', onKeyDown))
 onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 
 const buildSize = ref<number | null>(null)
+const buildKind = ref<Building['kind']>('building')
+const startBuilding = (size: number, kind: Building['kind']) => {
+  buildSize.value = size
+  buildKind.value = kind
+}
 const pointer = ref<{ x: number; y: number } | null>(null)
 const ghost = computed(() => buildSize.value && pointer.value
   ? { ...snapObject(pointer.value.x, pointer.value.y, buildSize.value), size: buildSize.value }
@@ -161,7 +184,7 @@ const onPointerMove = (x: number, y: number) => {
 
 const onBackgroundClick = (x: number, y: number, additive: boolean) => {
   if (buildSize.value) {
-    store.commit('game/placeBuilding', { ...snapObject(x, y, buildSize.value), size: buildSize.value })
+    store.commit('game/placeBuilding', { ...snapObject(x, y, buildSize.value), size: buildSize.value, kind: buildKind.value })
     return
   }
   if (!additive) store.commit('game/selectUnits', [])
@@ -180,7 +203,8 @@ const selectUnit = (id: number, additive: boolean) => {
 }
 
 const selectObject = (id: number) => {
-  if (objects.value.find(object => object.id === id)?.group !== playerGroup.value) return
+  const object = objects.value.find(object => object.id === id)
+  if (!object || object.kind === 'resource' || object.group !== playerGroup.value) return
   store.commit('game/selectObject', id)
 }
 
@@ -202,7 +226,7 @@ const attack = (target: AttackTarget, queue: boolean) => {
   const place = target.kind === 'unit'
     ? units.value.find(unit => unit.id === target.id)
     : objects.value.find(object => object.id === target.id)
-  if (!place) return
+  if (!place || ('kind' in place && place.kind === 'resource')) return
   if (place.group === playerGroup.value) {
     onCommand(place.x, place.y, queue)
     return

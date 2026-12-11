@@ -6,12 +6,14 @@ import {
   distanceToObject,
   findFreePosition,
   objectHalf,
+  type Building,
   type MapObject,
 } from '@/game/occupancy'
 import { worldToScreen, screenToWorld } from '@/game/map'
 import { getTerrain } from '@/game/terrain'
 import { findPath } from '@/game/pathfinding'
 import { scenarios, createScenario } from '@/game/scenarios'
+import { emptyStock } from '@/game/resources'
 
 type GameState = {
   units: Unit[]
@@ -56,11 +58,11 @@ const ATTACK_RANGE = 24
 
 const findTarget = (state: GameState, target: AttackTarget) => target.kind === 'unit'
   ? state.units.find(unit => unit.id === target.id)
-  : state.objects.find(object => object.id === target.id)
+  : state.objects.find((object): object is Building => object.id === target.id && object.kind !== 'resource')
 
 const nearestPoint = (x: number, y: number, target: AttackTarget, place: { x: number; y: number }) => {
   if (target.kind === 'unit') return { x: place.x, y: place.y }
-  const half = objectHalf(place as MapObject)
+  const half = objectHalf(place as Building)
   return {
     x: Math.max(place.x - half, Math.min(place.x + half, x)),
     y: Math.max(place.y - half, Math.min(place.y + half, y)),
@@ -97,7 +99,8 @@ const attackNearestEnemies = (state: GameState, delta: number) => {
     const point = worldToScreen(unit.x, unit.y)
     const candidates = [
       ...state.units.map(other => ({ kind: 'unit' as const, place: other })),
-      ...state.objects.map(object => ({ kind: 'object' as const, place: object })),
+      ...state.objects.filter((object): object is Building => object.kind !== 'resource')
+        .map(object => ({ kind: 'object' as const, place: object })),
     ].filter(candidate => candidate.place.group !== unit.group)
 
     let nearest: AttackTarget | null = null
@@ -115,7 +118,10 @@ const attackNearestEnemies = (state: GameState, delta: number) => {
 }
 
 const aliveGroups = (state: Pick<GameState, 'units' | 'objects'>) =>
-  [...new Set([...state.units, ...state.objects].map(item => item.group))]
+  [...new Set([
+    ...state.units.map(unit => unit.group),
+    ...state.objects.flatMap(object => object.kind === 'resource' ? [] : [object.group]),
+  ])]
 
 const checkGameEnd = (state: GameState) => {
   const groups = aliveGroups(state)
@@ -153,8 +159,8 @@ const removeDead = (state: GameState) => {
     state.events = state.events.filter(event => !deadUnits.includes(event.unitId))
     state.attacks = state.attacks.filter(attack => !deadUnits.includes(attack.unitId))
   }
-  if (state.objects.some(object => object.health <= 0)) {
-    state.objects = state.objects.filter(object => object.health > 0)
+  if (state.objects.some(object => object.kind !== 'resource' && object.health <= 0)) {
+    state.objects = state.objects.filter(object => object.kind === 'resource' || object.health > 0)
     if (!state.objects.some(object => object.id === state.selectedObjectId)) state.selectedObjectId = null
   }
 }
@@ -220,7 +226,7 @@ export default {
     },
     spawnUnit: (state: GameState, { objectId, role }: { objectId: number; role: UnitRole }) => {
       const object = state.objects.find(object => object.id === objectId)
-      if (!object || object.group !== state.playerGroup) return
+      if (object?.kind !== 'building' || object.group !== state.playerGroup) return
       const reserved = state.events.map(event => ({ x: event.x, y: event.y, radius: UNIT_RADIUS }))
       const point = findFreePosition(object.x, object.y, state.units, state.objects, [], reserved,
         (x, y) => getTerrain(x, y) === 'land')
@@ -249,10 +255,13 @@ export default {
     setMoveEvents: (state: GameState, moves: MoveEvent[]) => {
       planMoves(state, moves)
     },
-    placeBuilding: (state: GameState, building: { x: number; y: number; size: number }) => {
+    placeBuilding: (state: GameState, building: { x: number; y: number; size: number; kind?: Building['kind'] }) => {
       if (!canPlaceObject(building, state.units, state.objects)) return
       const health = 150 * building.size
-      state.objects.push({ id: state.nextObjectId++, ...building, group: state.playerGroup, maxHealth: health, health })
+      const object = { ...building, id: state.nextObjectId++, group: state.playerGroup, maxHealth: health, health }
+      state.objects.push(building.kind === 'warehouse'
+        ? { ...object, kind: 'warehouse', stock: emptyStock() }
+        : { ...object, kind: 'building' })
       planMoves(state, state.events.map(({ unitId, x, y }) => ({ unitId, x, y })))
     },
     nextFrame: (state: GameState, delta: number) => {

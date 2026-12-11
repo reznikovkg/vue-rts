@@ -1,19 +1,32 @@
 import type { Unit } from './Unit'
 import { worldWidth, worldHeight, gridSize, worldToScreen, screenToWorld } from './map'
 import { overlapsWater } from './terrain'
+import type { ResourceStock, ResourceType } from './resources'
 
 // Collision radius in projected SVG units.
 export const UNIT_RADIUS = 11
 
-export type MapObject = {
-  id: number
+type Footprint = {
   x: number
   y: number
   size: number
+}
+
+export type Building = Footprint & {
+  id: number
   group: number
   maxHealth: number
   health: number
+} & ({ kind: 'building' } | { kind: 'warehouse'; stock: ResourceStock })
+
+export type ResourceNode = Footprint & {
+  id: number
+  kind: 'resource'
+  resource: ResourceType
+  remaining: number
 }
+
+export type MapObject = Building | ResourceNode
 
 type Point = {
   x: number
@@ -42,14 +55,14 @@ const side = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.y - a.y) - (b.y 
 const crosses = (a: Point, b: Point, c: Point, d: Point) =>
   side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0
 
-const isInside = (point: Point, object: MapObject) => {
+const isInside = (point: Point, object: Footprint) => {
   const world = screenToWorld(point.x, point.y)
   const half = objectHalf(object)
   return Math.abs(world.x - object.x) <= half && Math.abs(world.y - object.y) <= half
 }
 
 // Screen distance between a segment (from, to) and the building footprint.
-export const distanceToObject = (from: Point, to: Point, object: MapObject) => {
+export const distanceToObject = (from: Point, to: Point, object: Footprint) => {
   if (isInside(from, object) || isInside(to, object)) return 0
   const corners = objectCorners(object)
   const edges = corners.map((corner, index) => [corner, corners[(index + 1) % corners.length]])
@@ -91,13 +104,12 @@ export const canPlaceObject = (object: Point & { size: number }, units: Unit[], 
   const half = objectHalf(object)
   if (Math.abs(object.x) + half > worldWidth / 2 || Math.abs(object.y) + half > worldHeight / 2) return false
   if (overlapsWater(object.x - half, object.y - half, object.x + half, object.y + half)) return false
-  const footprint = { ...object, id: 0, group: 0, maxHealth: 0, health: 0 }
   return !objects.some(other => {
     const limit = half + objectHalf(other)
     return Math.abs(other.x - object.x) < limit && Math.abs(other.y - object.y) < limit
   }) && !units.some(unit => {
     const point = worldToScreen(unit.x, unit.y)
-    return distanceToObject(point, point, footprint) < UNIT_RADIUS
+    return distanceToObject(point, point, object) < UNIT_RADIUS
   })
 }
 
@@ -120,8 +132,7 @@ export const findFreePosition = (
 
         const point = screenToWorld(center.x + dx * step, center.y + dy * step)
         if (Math.abs(point.x) > worldWidth / 2 || Math.abs(point.y) > worldHeight / 2) continue
-        if (!allowed(point.x, point.y)) continue
-        if (canOccupy(point.x, point.y, UNIT_RADIUS, units, objects, ignoredUnitIds, reserved)) {
+        if (canOccupy(point.x, point.y, UNIT_RADIUS, units, objects, ignoredUnitIds, reserved) && allowed(point.x, point.y)) {
           return point
         }
       }

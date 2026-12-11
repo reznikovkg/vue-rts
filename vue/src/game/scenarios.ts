@@ -1,6 +1,7 @@
 import { Unit, type UnitRole } from './Unit'
-import { snapObject, type MapObject } from './occupancy'
+import { snapObject, type Building, type MapObject, type ResourceNode } from './occupancy'
 import type { Terrain } from './terrain'
+import { emptyStock } from './resources'
 
 type UnitSetup = {
   x: number
@@ -14,12 +15,8 @@ type UnitSetup = {
   role?: UnitRole
 }
 
-type ObjectSetup = {
-  x: number
-  y: number
-  size: number
-  group: number
-}
+type ObjectSetup = (Omit<Building, 'id' | 'health' | 'maxHealth' | 'kind'> & { kind?: Building['kind'] })
+  | Omit<ResourceNode, 'id'>
 
 export type Scenario = {
   name: string
@@ -51,6 +48,11 @@ export const scenarios: Scenario[] = [
     objects: [
       { x: 160, y: 80, size: 2, group: 1 },
       { x: 480, y: -280, size: 2, group: 2 },
+      { x: 240, y: -80, size: 2, group: 1, kind: 'warehouse' },
+      { x: -180, y: -260, size: 1, kind: 'resource', resource: 'forest', remaining: 15 },
+      { x: -20, y: -300, size: 1, kind: 'resource', resource: 'stone', remaining: 25 },
+      { x: 140, y: -260, size: 1, kind: 'resource', resource: 'ore', remaining: 20 },
+      { x: 300, y: -220, size: 1, kind: 'resource', resource: 'gold', remaining: 20 },
     ],
     aggressiveGroups: [],
   },
@@ -103,15 +105,20 @@ export const createScenario = (scenario: Scenario) => {
     return unit
   })
   const objects: MapObject[] = scenario.objects.map((setup, index) => {
+    const location = snapObject(setup.x, setup.y, setup.size)
+    if (setup.kind === 'resource') return { ...setup, ...location, id: index + 1 }
     const health = 150 * setup.size
-    return {
+    const building = {
       id: index + 1,
-      ...snapObject(setup.x, setup.y, setup.size),
+      ...location,
       size: setup.size,
       group: setup.group,
       maxHealth: health,
       health,
     }
+    return setup.kind === 'warehouse'
+      ? { ...building, kind: 'warehouse', stock: emptyStock() }
+      : { ...building, kind: 'building' }
   })
   return { units, objects }
 }
