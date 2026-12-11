@@ -1,5 +1,5 @@
 import type { Unit } from './Unit'
-import { worldWidth, worldHeight, gridSize, worldToScreen, screenToWorld } from './map'
+import { world, gridSize, worldToScreen, screenToWorld } from './map'
 import { overlapsWater } from './terrain'
 import type { ResourceStock, ResourceType } from './resources'
 
@@ -82,6 +82,7 @@ export const canOccupy = (
   ignoredUnitIds: number[] = [],
   reserved: Place[] = [],
 ) => {
+  if (Math.abs(x) > world.width / 2 || Math.abs(y) > world.height / 2) return false
   const point = worldToScreen(x, y)
   const overlaps = (other: Place) => {
     const otherPoint = worldToScreen(other.x, other.y)
@@ -95,14 +96,14 @@ export const canOccupy = (
 }
 
 export const snapObject = (x: number, y: number, size: number) => {
-  const left = Math.round(x / gridSize - size / 2) * gridSize
-  const top = Math.round(y / gridSize - size / 2) * gridSize
+  const left = Math.round((x + world.width / 2) / gridSize - size / 2) * gridSize - world.width / 2
+  const top = Math.round((y + world.height / 2) / gridSize - size / 2) * gridSize - world.height / 2
   return { x: left + size * gridSize / 2, y: top + size * gridSize / 2 }
 }
 
 export const canPlaceObject = (object: Point & { size: number }, units: Unit[], objects: MapObject[]) => {
   const half = objectHalf(object)
-  if (Math.abs(object.x) + half > worldWidth / 2 || Math.abs(object.y) + half > worldHeight / 2) return false
+  if (Math.abs(object.x) + half > world.width / 2 || Math.abs(object.y) + half > world.height / 2) return false
   if (overlapsWater(object.x - half, object.y - half, object.x + half, object.y + half)) return false
   return !objects.some(other => {
     const limit = half + objectHalf(other)
@@ -131,7 +132,7 @@ export const findFreePosition = (
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue
 
         const point = screenToWorld(center.x + dx * step, center.y + dy * step)
-        if (Math.abs(point.x) > worldWidth / 2 || Math.abs(point.y) > worldHeight / 2) continue
+        if (Math.abs(point.x) > world.width / 2 || Math.abs(point.y) > world.height / 2) continue
         if (canOccupy(point.x, point.y, UNIT_RADIUS, units, objects, ignoredUnitIds, reserved) && allowed(point.x, point.y)) {
           return point
         }

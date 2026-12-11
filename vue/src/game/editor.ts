@@ -1,0 +1,60 @@
+import type { Scenario } from './scenarios'
+import { gridSize } from './map'
+import { startingStock } from './economy'
+import { resourceNames, resourceTypes, type ResourceStock } from './resources'
+import { roleNames } from './Unit'
+
+export const pieces = { ...roleNames, boat: 'Лодка', building: 'Здание', warehouse: 'Склад', ...resourceNames }
+export type Piece = keyof typeof pieces
+export type Placement = { cell: number; kind: Piece; group: number; size: number; amount: number }
+export type Draft = {
+  id: string; name: string; size: number; water: boolean[]; placements: Placement[]
+  sides: { stock: ResourceStock; aggressive: boolean }[]; player: number
+}
+export const newDraft = (size: number): Draft => ({
+  id: Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join(''), name: 'Новый сценарий', size, water: Array(size * size).fill(false), placements: [],
+  sides: [false, true].map(aggressive => ({ stock: startingStock(), aggressive })), player: 1,
+})
+
+export const footprint = (size: number, p: Placement) => {
+  const cells: number[] = []
+  if (p.cell % size + p.size > size || Math.floor(p.cell / size) + p.size > size) return cells
+  for (let y = 0; y < p.size; y++)
+    for (let x = 0; x < p.size; x++) cells.push(p.cell + y * size + x)
+  return cells
+}
+
+export const toScenario = (d: Draft): Scenario => {
+  const scenario: Scenario = {
+    name: d.name, description: 'Пользовательская карта ' + d.size + ' × ' + d.size,
+    map: { size: d.size, water: d.water.slice() }, player: d.player,
+    reserves: Object.fromEntries(d.sides.map((side, i) => [i + 1, { ...side.stock }])),
+    units: [], objects: [], aggressiveGroups: d.sides.flatMap((side, i) => side.aggressive ? [i + 1] : []),
+  }
+  for (const p of d.placements) {
+    const x = (p.cell % d.size + (p.size - d.size) / 2) * gridSize
+    const y = (Math.floor(p.cell / d.size) + (p.size - d.size) / 2) * gridSize
+    if (p.kind === 'building' || p.kind === 'warehouse') {
+      scenario.objects.push({ x, y, kind: p.kind, group: p.group, size: p.size })
+    } else if (p.kind === 'fighter' || p.kind === 'archer' || p.kind === 'worker' || p.kind === 'boat') {
+      scenario.units.push({ x, y, group: p.group, role: p.kind === 'boat' ? 'fighter' : p.kind,
+        terrain: p.kind === 'boat' ? 'water' : 'land' })
+    } else {
+      scenario.objects.push({ x, y, size: 1, kind: 'resource', resource: p.kind, remaining: p.amount })
+    }
+  }
+  return scenario
+}
+
+export const stockValid = (s: ResourceStock) => resourceTypes.every(k => Number.isSafeInteger(s[k]) && s[k] >= 0)
+const storageKey = 'vue-rts.editor.v1'
+export const readDrafts = (): Draft[] => JSON.parse(localStorage.getItem(storageKey) ?? '[]')
+export const writeDraft = (draft: Draft) => {
+  const drafts = readDrafts()
+  const index = drafts.findIndex(d => d.id === draft.id)
+  if (index < 0) drafts.push(draft)
+  else drafts[index] = draft
+  const serialized = JSON.stringify(drafts)
+  localStorage.setItem(storageKey, serialized)
+  return JSON.parse(serialized) as Draft[]
+}

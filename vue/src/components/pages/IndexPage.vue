@@ -1,7 +1,8 @@
 <template>
   <main>
     <h1>Игровое поле</h1>
-    <p>Карта {{ worldWidth }} × {{ worldHeight }} · шаг сетки {{ gridSize }}</p>
+    <RouterLink to="/editor">Редактор карты</RouterLink>
+    <p>Карта {{ world.width / gridSize }} × {{ world.height / gridSize }} секций · шаг сетки {{ gridSize }}</p>
     <p>Камера: WASD или стрелки, масштаб: колесо мыши, пауза: P.</p>
     <p>Здания строятся из панели навигации под картой. ЛКМ по зданию — выбрать и создавать персонажей, ЛКМ по персонажу — выбрать, рамка мышью — выбрать группу, Shift+ЛКМ или Shift+рамка — добавить к выделению, ПКМ — идти к точке, ПКМ по врагу — атаковать, Shift+ПКМ — добавить команду в очередь.</p>
     <p>Выбери рабочего и нажми ПКМ по ресурсу. Рабочий сам отвезёт груз на склад своей группы и вернётся за следующей партией.</p>
@@ -93,7 +94,7 @@ import GamePanel from '@/components/pages/GamePanel.vue'
 import GameResource from '@/components/pages/GameResource.vue'
 import type { Unit, UnitRole, MoveEvent, AttackEvent, AttackTarget } from '@/game/Unit'
 import { UNIT_RADIUS, canPlaceObject, objectCorners, snapObject, type Building, type MapObject } from '@/game/occupancy'
-import { worldWidth, worldHeight, gridSize, worldToScreen, screenToWorld } from '@/game/map'
+import { world, gridSize, worldToScreen, screenToWorld } from '@/game/map'
 import { groupColor } from '@/game/groups'
 import { groupStores, totalStock, canAfford, buildingCost } from '@/game/economy'
 import { type GatherEvent } from '@/game/resources'
@@ -115,7 +116,7 @@ const winner = computed(() => store.state.game.winner as number | null)
 const playerGroup = computed(() => store.state.game.playerGroup as number)
 const stock = computed(() => totalStock(groupStores(store.state.game.reserves[playerGroup.value], objects.value, playerGroup.value)))
 const groups = computed(() => [...new Set([
-  playerGroup.value,
+  ...Object.keys(store.state.game.reserves).map(Number),
   ...units.value.map(unit => unit.group),
   ...objects.value.flatMap(object => object.kind === 'resource' ? [] : [object.group]),
 ])].sort((a, b) => a - b))
@@ -293,8 +294,8 @@ const onCommand = (x: number, y: number, queue: boolean) => {
     const target = screenToWorld(slots[index].x, slots[index].y)
     return {
       unitId: unit.id,
-      x: Math.max(-worldWidth / 2, Math.min(worldWidth / 2, target.x)),
-      y: Math.max(-worldHeight / 2, Math.min(worldHeight / 2, target.y)),
+      x: Math.max(-world.width / 2, Math.min(world.width / 2, target.x)),
+      y: Math.max(-world.height / 2, Math.min(world.height / 2, target.y)),
     }
   })
   if (queue) {

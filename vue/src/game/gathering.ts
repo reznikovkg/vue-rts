@@ -1,5 +1,5 @@
 import type { MoveEvent, Unit } from './Unit'
-import { worldHeight, worldWidth, worldToScreen } from './map'
+import { world, worldToScreen } from './map'
 import { canOccupy, distanceToObject, objectHalf, UNIT_RADIUS, type Building, type MapObject, type ResourceNode } from './occupancy'
 import { findPath } from './pathfinding'
 import { emptyStock, GATHER_INTERVAL, resourceTypes, stockAmount, WORKER_CAPACITY, type GatherEvent } from './resources'
@@ -64,7 +64,7 @@ const approach = <Target extends MapObject>(
   for (const target of targets) {
     for (const point of workPoints(target, unit)) {
       const { x, y } = point
-      if (Math.abs(x) > worldWidth / 2 || Math.abs(y) > worldHeight / 2 || getTerrain(x, y) !== unit.terrain) continue
+      if (Math.abs(x) > world.width / 2 || Math.abs(y) > world.height / 2 || getTerrain(x, y) !== unit.terrain) continue
       if (!canOccupy(x, y, UNIT_RADIUS, state.units, state.objects, [unit.id], reserved)) continue
       const path = findPath(unit, point, state.objects, unit.terrain)
       if (!path) continue

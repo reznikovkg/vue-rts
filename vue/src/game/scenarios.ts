@@ -1,3 +1,7 @@
+import { shallowReactive } from 'vue'
+import type { TileMap } from './map'
+import { readDrafts, toScenario, type Draft } from './editor'
+import type { ResourceStock } from './resources'
 import { Unit, type UnitRole } from './Unit'
 import { snapObject, type Building, type MapObject, type ResourceNode } from './occupancy'
 import type { Terrain } from './terrain'
@@ -19,6 +23,9 @@ type ObjectSetup = (Omit<Building, 'id' | 'health' | 'maxHealth' | 'kind'> & { k
   | Omit<ResourceNode, 'id'>
 
 export type Scenario = {
+  map?: TileMap
+  player?: number
+  reserves?: Record<number, ResourceStock>
   name: string
   description: string
   units: UnitSetup[]
@@ -34,7 +41,7 @@ const squad = (x: number, y: number, group: number, count: number, extra: Partia
     ...extra,
   }))
 
-export const scenarios: Scenario[] = [
+const presets: Scenario[] = [
   {
     name: 'Песочница',
     description: 'Две группы стоят на месте и ждут приказов.',
@@ -94,6 +101,12 @@ export const scenarios: Scenario[] = [
     aggressiveGroups: [1, 2, 3],
   },
 ]
+
+export const scenarios = shallowReactive([...presets])
+export const refreshScenarios = (drafts: Draft[]) => {
+  scenarios.splice(presets.length, scenarios.length - presets.length, ...drafts.map(toScenario))
+}
+try { refreshScenarios(readDrafts()) } catch { /* Built-in scenarios remain available without storage. */ }
 
 export const createScenario = (scenario: Scenario) => {
   const units = scenario.units.map((setup, index) => {

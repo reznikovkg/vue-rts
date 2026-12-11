@@ -1,4 +1,4 @@
-import { worldWidth, worldHeight, worldToScreen, screenToWorld } from './map'
+import { activeMap, gridSize, world, worldToScreen, screenToWorld } from './map'
 import { UNIT_RADIUS, distanceToObject, objectHalf, type MapObject } from './occupancy'
 import { getTerrain, type Terrain } from './terrain'
 
@@ -6,7 +6,7 @@ type Point = { x: number; y: number }
 
 // Try a direct line first, then the corners around each building.
 export const findPath = (start: Point, target: Point, objects: MapObject[], terrain: Terrain): Point[] | null => {
-  const valid = (point: Point) => Math.abs(point.x) <= worldWidth / 2 && Math.abs(point.y) <= worldHeight / 2
+  const valid = (point: Point) => Math.abs(point.x) <= world.width / 2 && Math.abs(point.y) <= world.height / 2
     && getTerrain(point.x, point.y) === terrain
   const clear = (from: Point, to: Point) => {
     if (!valid(from) || !valid(to)) return false
@@ -28,6 +28,8 @@ export const findPath = (start: Point, target: Point, objects: MapObject[], terr
   }
 
   if (clear(start, target)) return [target]
+
+  if (activeMap.value) return findTilePath(activeMap.value.size, start, target, clear)
 
   const axisX = worldToScreen(1, 0)
   const axisY = worldToScreen(0, 1)
@@ -67,4 +69,36 @@ export const findPath = (start: Point, target: Point, objects: MapObject[], terr
     path.unshift(points[index])
   }
   return path
+}
+
+// Search adjacent tile centres when a custom shoreline or building blocks the direct path.
+function findTilePath(size: number, start: Point, target: Point, clear: (a: Point, b: Point) => boolean): Point[] | null {
+  const tile = (v: number) => Math.min(size - 1, Math.max(0, Math.floor(v / gridSize + size / 2)))
+  const index = (p: Point) => tile(p.y) * size + tile(p.x)
+  const center = (i: number) => ({
+    x: (i % size + 0.5 - size / 2) * gridSize,
+    y: (Math.floor(i / size) + 0.5 - size / 2) * gridSize,
+  })
+  const first = index(start), last = index(target)
+  const queue = [first]
+  const parent = new Int32Array(size * size).fill(-1)
+  parent[first] = first
+  for (let head = 0; head < queue.length; head++) {
+    const current = queue[head]
+    const from = current === first ? start : center(current)
+    if (Math.abs(current % size - last % size) <= 1 &&
+        Math.abs(Math.floor(current / size) - Math.floor(last / size)) <= 1 && clear(from, target)) {
+      const path = [target]
+      for (let i = current; i !== first; i = parent[i]) path.push(center(i))
+      return path.reverse()
+    }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = current % size + dx, y = Math.floor(current / size) + dy
+      const next = y * size + x
+      if (x < 0 || y < 0 || x >= size || y >= size || parent[next] !== -1 || !clear(from, center(next))) continue
+      parent[next] = current
+      queue.push(next)
+    }
+  }
+  return null
 }

@@ -11,7 +11,7 @@ import {
   type Building,
   type MapObject,
 } from '@/game/occupancy'
-import { worldToScreen, screenToWorld } from '@/game/map'
+import { activeMap, worldToScreen, screenToWorld } from '@/game/map'
 import { getTerrain } from '@/game/terrain'
 import { findPath } from '@/game/pathfinding'
 import { scenarios, createScenario } from '@/game/scenarios'
@@ -137,15 +137,17 @@ const checkGameEnd = (state: GameState) => {
 
 const scenarioState = (index: number) => {
   const scenario = scenarios[index]
+  activeMap.value = scenario.map
   const { units, objects } = createScenario(scenario)
   return {
-    reserves: Object.fromEntries(aliveGroups({ units, objects }).map(group => [group, startingStock()])),
+    reserves: scenario.reserves ? Object.fromEntries(Object.entries(scenario.reserves).map(([group, stock]) => [group, { ...stock }]))
+      : Object.fromEntries(aliveGroups({ units, objects }).map(group => [group, startingStock()])),
     units,
     objects,
     events: [],
     attacks: [],
     gathering: [],
-    playerGroup: 1,
+    playerGroup: scenario.player ?? 1,
     paused: false,
     scenarioIndex: index,
     aggressiveGroups: scenario.aggressiveGroups,
