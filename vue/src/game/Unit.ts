@@ -3,7 +3,9 @@ import { facingFromStep, type UnitFacing } from './facing'
 import type { Terrain } from './terrain'
 import type { ResourceStock } from './resources'
 
-export type UnitRole = 'fighter' | 'worker'
+export type UnitRole = 'fighter' | 'archer' | 'worker'
+
+export const roleNames: Record<UnitRole, string> = { fighter: 'Мечник', archer: 'Лучник', worker: 'Рабочий' }
 
 export type MoveEvent = {
     unitId: number
@@ -50,7 +52,12 @@ export class Unit {
         this.role = role
         if (role === 'worker') {
             this.maxHealth = this.health = 60
+            this.attackRange = 0
             this.power = 0
+        } else if (role === 'archer') {
+            this.attackRange = 112
+            this.power = 8
+            this.maxHealth = this.health = 75
         }
     }
 
@@ -90,5 +97,6 @@ export class Unit {
     maxHealth = 100
     health = 100
     power = 12
+    attackRange = 24
     attackSpeed = 1
 }

@@ -69,12 +69,15 @@
       <h2>{{ building.kind === 'warehouse' ? 'Склад' : 'Здание' }} {{ building.size }}×{{ building.size }}</h2>
       <p>Группа {{ building.group }} · здоровье: {{ building.health }}/{{ building.maxHealth }}</p>
       <div v-if="building.kind === 'building'" class="buttons">
-        <button type="button" :disabled="building.group !== playerGroup || !canAfford(stock, unitCosts.fighter)" @click="emit('spawn', 'fighter')">Создать персонажа · {{ describeCost(unitCosts.fighter) }}</button>
-        <button type="button" :disabled="building.group !== playerGroup || !canAfford(stock, unitCosts.worker)" @click="emit('spawn', 'worker')">Создать рабочего · {{ describeCost(unitCosts.worker) }}</button>
+        <button v-for="(label, role) in roleNames" :key="role" type="button"
+                :disabled="building.group !== playerGroup || !canAfford(stock, unitCosts[role])"
+                @click="emit('spawn', role)">
+          {{ label }} · {{ describeCost(unitCosts[role]) }}
+        </button>
       </div>
     </section>
     <section v-if="units.length">
-      <h2 v-if="units.length === 1">{{ units[0].role === 'worker' ? 'Рабочий' : 'Персонаж' }} #{{ units[0].id }}</h2>
+      <h2 v-if="units.length === 1">{{ roleNames[units[0].role] }} #{{ units[0].id }}</h2>
       <h2 v-else>Выбрано персонажей: {{ units.length }}</h2>
       <dl v-if="units.length === 1">
         <dt>Группа</dt>
@@ -87,6 +90,10 @@
         <dd>{{ units[0].speed }}</dd>
         <dt>Скорость атаки</dt>
         <dd>{{ units[0].attackSpeed }}</dd>
+        <template v-if="units[0].role !== 'worker'">
+          <dt>Дальность атаки</dt>
+          <dd>{{ units[0].attackRange }}</dd>
+        </template>
         <dt>Местность</dt>
         <dd>{{ units[0].terrain === 'water' ? 'вода' : 'суша' }}</dd>
         <template v-if="units[0].role === 'worker'">
@@ -107,7 +114,7 @@
 <script setup lang="ts">
 import { buildingCost, unitCosts, describeCost, canAfford } from '@/game/economy'
 import type { Building } from '@/game/occupancy'
-import type { Unit, UnitRole } from '@/game/Unit'
+import { roleNames, type Unit, type UnitRole } from '@/game/Unit'
 import { computed, ref, watch } from 'vue'
 import { groupColor } from '@/game/groups'
 import { scenarios } from '@/game/scenarios'

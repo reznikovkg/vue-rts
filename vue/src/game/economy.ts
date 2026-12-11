@@ -4,6 +4,7 @@ import { emptyStock, resourceNames, resourceTypes, type ResourceStock } from './
 
 type Cost = Partial<ResourceStock>
 export const unitCosts: Record<UnitRole, Cost> = {
+  archer: { forest: 3, gold: 2 },
   fighter: { ore: 3, gold: 2 },
   worker: { forest: 2, gold: 1 },
 }

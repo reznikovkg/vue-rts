@@ -59,8 +59,6 @@ const planMoves = (state: GameState, moves: MoveEvent[]) => {
   return accepted
 }
 
-const ATTACK_RANGE = 24
-
 const findTarget = (state: GameState, target: AttackTarget) => target.kind === 'unit'
   ? state.units.find(unit => unit.id === target.id)
   : state.objects.find((object): object is Building => object.id === target.id && object.kind !== 'resource')
@@ -86,7 +84,7 @@ const approachPoint = (unit: Unit, target: AttackTarget, place: Unit | MapObject
   const near = nearestPoint(unit.x, unit.y, target, place)
   const to = worldToScreen(near.x, near.y)
   const length = Math.hypot(from.x - to.x, from.y - to.y) || 1
-  const reach = (target.kind === 'unit' ? UNIT_RADIUS * 2 : UNIT_RADIUS) + 4
+  const reach = (target.kind === 'unit' ? UNIT_RADIUS * 2 : UNIT_RADIUS) + unit.attackRange * 0.8
   return screenToWorld(to.x + (from.x - to.x) / length * reach, to.y + (from.y - to.y) / length * reach)
 }
 
@@ -100,7 +98,7 @@ const attackNearestEnemies = (state: GameState, delta: number) => {
 
   const busy = new Set([...state.events, ...state.attacks, ...state.gathering].map(event => event.unitId))
   state.units.forEach(unit => {
-    if (unit.role !== 'fighter' || busy.has(unit.id) || !state.aggressiveGroups.includes(unit.group)) return
+    if (unit.role === 'worker' || busy.has(unit.id) || !state.aggressiveGroups.includes(unit.group)) return
     const point = worldToScreen(unit.x, unit.y)
     const candidates = [
       ...state.units.map(other => ({ kind: 'unit' as const, place: other })),
@@ -184,7 +182,7 @@ const updateAttacks = (state: GameState, delta: number) => {
       return false
     }
 
-    if (gapTo(unit, attack.target, place) <= ATTACK_RANGE) {
+    if (gapTo(unit, attack.target, place) <= unit.attackRange) {
       if (move) state.events = state.events.filter(event => event !== move)
       attack.cooldown -= delta
       if (attack.cooldown <= 0) {
@@ -198,7 +196,7 @@ const updateAttacks = (state: GameState, delta: number) => {
     const near = nearestPoint(move?.x ?? unit.x, move?.y ?? unit.y, attack.target, place)
     const end = worldToScreen(move?.x ?? 0, move?.y ?? 0)
     const nearScreen = worldToScreen(near.x, near.y)
-    const reach = (attack.target.kind === 'unit' ? UNIT_RADIUS * 2 : UNIT_RADIUS) + ATTACK_RANGE
+    const reach = (attack.target.kind === 'unit' ? UNIT_RADIUS * 2 : UNIT_RADIUS) + unit.attackRange
     if (move && Math.hypot(end.x - nearScreen.x, end.y - nearScreen.y) <= reach) return true
 
     const point = approachPoint(unit, attack.target, place)
@@ -253,7 +251,7 @@ export default {
       const place = findTarget(state, target)
       if (!place) return
       const attackers = state.units
-        .filter(unit => unit.role === 'fighter' && unitIds.includes(unit.id) && unit.group !== place.group)
+        .filter(unit => unit.role !== 'worker' && unitIds.includes(unit.id) && unit.group !== place.group)
         .map(unit => unit.id)
       state.attacks = state.attacks.filter(attack => !attackers.includes(attack.unitId))
       state.events = state.events.filter(event => !attackers.includes(event.unitId))

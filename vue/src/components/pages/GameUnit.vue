@@ -21,7 +21,7 @@
       class="unit"
       :transform="`translate(${unitScreen.x} ${unitScreen.y})`"
       role="button"
-      :aria-label="unit.terrain === 'water' ? 'Лодка' : unit.role === 'worker' ? 'Рабочий' : 'Персонаж'"
+      :aria-label="unit.terrain === 'water' ? 'Лодка' : roleNames[unit.role]"
       :aria-pressed="unit.selected"
       tabindex="0"
       @click.stop="emit('select', $event.shiftKey)"
@@ -57,7 +57,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import GameModel from './GameModel.vue'
-import type { Unit, MoveEvent } from '@/game/Unit'
+import { roleNames, type Unit, type MoveEvent } from '@/game/Unit'
 import { UNIT_RADIUS } from '@/game/occupancy'
 import { worldToScreen } from '@/game/map'
 import { groupColor } from '@/game/groups'
@@ -73,7 +73,7 @@ const gatherBarY = computed(() => props.unit.health < props.unit.maxHealth ? -43
 const model = computed(() => {
   if (props.unit.terrain === 'water') return 'boat'
   if (props.unit.role === 'worker') return props.unit.cargo ? 'worker-loaded' : 'worker'
-  return 'guard'
+  return props.unit.role === 'archer' ? 'archer' : 'guard'
 })
 
 const targetScreen = computed(() => worldToScreen(

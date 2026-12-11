@@ -234,7 +234,7 @@ const attack = (target: AttackTarget, queue: boolean) => {
     }
     return
   }
-  const ids = selectedUnits.value.filter(unit => unit.role === 'fighter').map(unit => unit.id)
+  const ids = selectedUnits.value.filter(unit => unit.role !== 'worker').map(unit => unit.id)
   if (!ids.length) return
   store.commit('commandQueue/clear', ids)
   store.commit('game/attack', { unitIds: ids, target })

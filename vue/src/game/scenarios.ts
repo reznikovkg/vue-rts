@@ -40,7 +40,7 @@ export const scenarios: Scenario[] = [
     description: 'Две группы стоят на месте и ждут приказов.',
     units: [
       { x: 80, y: 80, group: 1, speed: 150 },
-      { x: -240, y: -120, group: 1, speed: 110 },
+      { x: -240, y: -120, group: 1, speed: 110, role: 'archer' },
       { x: 360, y: -160, group: 2, speed: 190 },
       { x: -200, y: 280, group: 1, speed: 130, terrain: 'water' },
       { x: 0, y: -120, group: 1, role: 'worker' },
