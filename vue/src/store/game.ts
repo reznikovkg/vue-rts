@@ -13,13 +13,15 @@ import { worldToScreen, screenToWorld } from '@/game/map'
 import { getTerrain } from '@/game/terrain'
 import { findPath } from '@/game/pathfinding'
 import { scenarios, createScenario } from '@/game/scenarios'
-import { emptyStock } from '@/game/resources'
+import { updateGathering } from '@/game/gathering'
+import { emptyStock, type GatherEvent } from '@/game/resources'
 
 type GameState = {
   units: Unit[]
   objects: MapObject[]
   events: MoveEvent[]
   attacks: AttackEvent[]
+  gathering: GatherEvent[]
   playerGroup: number
   paused: boolean
   scenarioIndex: number
@@ -93,7 +95,7 @@ const attackNearestEnemies = (state: GameState, delta: number) => {
   if (state.aggressionTimer < AGGRESSION_INTERVAL) return
   state.aggressionTimer = 0
 
-  const busy = new Set([...state.events, ...state.attacks].map(event => event.unitId))
+  const busy = new Set([...state.events, ...state.attacks, ...state.gathering].map(event => event.unitId))
   state.units.forEach(unit => {
     if (unit.role !== 'fighter' || busy.has(unit.id) || !state.aggressiveGroups.includes(unit.group)) return
     const point = worldToScreen(unit.x, unit.y)
@@ -129,6 +131,7 @@ const checkGameEnd = (state: GameState) => {
   state.winner = groups[0] ?? 0
   state.events = []
   state.attacks = []
+  state.gathering = []
 }
 
 const scenarioState = (index: number) => {
@@ -139,6 +142,7 @@ const scenarioState = (index: number) => {
     objects,
     events: [],
     attacks: [],
+    gathering: [],
     playerGroup: 1,
     paused: false,
     scenarioIndex: index,
@@ -158,6 +162,7 @@ const removeDead = (state: GameState) => {
     state.units = state.units.filter(unit => !deadUnits.includes(unit.id))
     state.events = state.events.filter(event => !deadUnits.includes(event.unitId))
     state.attacks = state.attacks.filter(attack => !deadUnits.includes(attack.unitId))
+    state.gathering = state.gathering.filter(job => !deadUnits.includes(job.unitId))
   }
   if (state.objects.some(object => object.kind !== 'resource' && object.health <= 0)) {
     state.objects = state.objects.filter(object => object.kind === 'resource' || object.health > 0)
@@ -237,6 +242,7 @@ export default {
       state.units = state.units.filter(unit => !ids.includes(unit.id))
       state.events = state.events.filter(event => !ids.includes(event.unitId))
       state.attacks = state.attacks.filter(attack => !ids.includes(attack.unitId))
+      state.gathering = state.gathering.filter(job => !ids.includes(job.unitId))
       checkGameEnd(state)
     },
     attack: (state: GameState, { unitIds, target }: { unitIds: number[]; target: AttackTarget }) => {
@@ -253,7 +259,27 @@ export default {
       state.attacks = state.attacks.filter(attack => !ids.includes(attack.unitId))
     },
     setMoveEvents: (state: GameState, moves: MoveEvent[]) => {
+      const ids = moves.map(move => move.unitId)
+      state.gathering = state.gathering.filter(job => !ids.includes(job.unitId))
       planMoves(state, moves)
+    },
+    gather: (state: GameState, { unitIds, targetId }: { unitIds: number[]; targetId: number }) => {
+      if (state.winner !== null) return
+      const target = state.objects.find(object => object.id === targetId)
+      if (!target || target.kind === 'building') return
+      const workers = state.units.filter(unit => unitIds.includes(unit.id)
+        && unit.role === 'worker' && unit.group === state.playerGroup
+        && (target.kind === 'resource' || (target.group === unit.group && unit.cargo)))
+      const ids = workers.map(unit => unit.id)
+      state.events = state.events.filter(event => !ids.includes(event.unitId))
+      state.gathering = state.gathering.filter(job => !ids.includes(job.unitId))
+      state.gathering.push(...workers.map(unit => ({
+        unitId: unit.id,
+        sourceId: target.kind === 'resource' ? target.id : null,
+        warehouseId: target.kind === 'warehouse' ? target.id : undefined,
+        elapsed: null,
+        retry: 0,
+      })))
     },
     placeBuilding: (state: GameState, building: { x: number; y: number; size: number; kind?: Building['kind'] }) => {
       if (!canPlaceObject(building, state.units, state.objects)) return
@@ -281,6 +307,7 @@ export default {
       attackNearestEnemies(state, delta)
       updateAttacks(state, delta)
       removeDead(state)
+      updateGathering(state, delta)
       checkGameEnd(state)
     },
   },

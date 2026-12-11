@@ -4,7 +4,7 @@
     <p>Карта {{ worldWidth }} × {{ worldHeight }} · шаг сетки {{ gridSize }}</p>
     <p>Камера: WASD или стрелки, масштаб: колесо мыши, пауза: P.</p>
     <p>Здания строятся из панели навигации под картой. ЛКМ по зданию — выбрать и создавать персонажей, ЛКМ по персонажу — выбрать, рамка мышью — выбрать группу, Shift+ЛКМ или Shift+рамка — добавить к выделению, ПКМ — идти к точке, ПКМ по врагу — атаковать, Shift+ПКМ — добавить команду в очередь.</p>
-
+    <p>Выбери рабочего и нажми ПКМ по ресурсу. Рабочий сам отвезёт груз на склад своей группы и вернётся за следующей партией.</p>
 
     <GameMap
         @tick="nextFrame"
@@ -24,11 +24,13 @@
         <GameResource
             v-else-if="entity.kind === 'object' && entity.item.kind === 'resource'"
             :node="entity.item"
+            @gather="gather(entity.item.id)"
         />
         <GameUnit
             v-else-if="entity.kind === 'unit'"
             :unit="entity.item"
             :move-event="events.find(event => event.unitId === entity.item.id)"
+            :gather-elapsed="gathering.find(job => job.unitId === entity.item.id)?.elapsed"
             :queue="store.state.commandQueue.byUnit[entity.item.id]"
             @select="additive => selectUnit(entity.item.id, additive)"
             @target="queue => attack({ kind: 'unit', id: entity.item.id }, queue)"
@@ -93,7 +95,7 @@ import type { Unit, UnitRole, MoveEvent, AttackEvent, AttackTarget } from '@/gam
 import { UNIT_RADIUS, canPlaceObject, objectCorners, snapObject, type Building, type MapObject } from '@/game/occupancy'
 import { worldWidth, worldHeight, gridSize, worldToScreen, screenToWorld } from '@/game/map'
 import { groupColor } from '@/game/groups'
-import { emptyStock, type ResourceType } from '@/game/resources'
+import { emptyStock, type GatherEvent, type ResourceType } from '@/game/resources'
 
 const store = useStore()
 const units = computed(() => store.state.game.units as Unit[])
@@ -105,7 +107,8 @@ const visibleEntities = computed(() => [
 ].sort((a, b) => (a.item.x + a.item.y) - (b.item.x + b.item.y)))
 const events = computed(() => store.state.game.events as MoveEvent[])
 const attacks = computed(() => store.state.game.attacks as AttackEvent[])
-const busyIds = () => new Set([...events.value, ...attacks.value].map(event => event.unitId))
+const gathering = computed(() => store.state.game.gathering as GatherEvent[])
+const busyIds = () => new Set([...events.value, ...attacks.value, ...gathering.value].map(event => event.unitId))
 const paused = computed(() => store.state.game.paused as boolean)
 const winner = computed(() => store.state.game.winner as number | null)
 const playerGroup = computed(() => store.state.game.playerGroup as number)
@@ -129,6 +132,7 @@ const selectedObject = computed(() => objects.value.find((object): object is Bui
 const nextFrame = (delta: number) => {
   const activeBefore = busyIds()
   store.commit('game/nextFrame', delta)
+  if (winner.value !== null) return
   const activeAfter = busyIds()
   activeBefore.forEach(id => {
     if (activeAfter.has(id)) return
@@ -228,13 +232,32 @@ const attack = (target: AttackTarget, queue: boolean) => {
     : objects.value.find(object => object.id === target.id)
   if (!place || ('kind' in place && place.kind === 'resource')) return
   if (place.group === playerGroup.value) {
-    onCommand(place.x, place.y, queue)
+    if ('kind' in place && place.kind === 'warehouse' && !queue
+        && selectedUnits.value.some(unit => unit.role === 'worker' && unit.cargo)) {
+      gather(place.id)
+    } else {
+      onCommand(place.x, place.y, queue)
+    }
     return
   }
   const ids = selectedUnits.value.filter(unit => unit.role === 'fighter').map(unit => unit.id)
   if (!ids.length) return
   store.commit('commandQueue/clear', ids)
   store.commit('game/attack', { unitIds: ids, target })
+}
+
+const gather = (targetId: number) => {
+  if (buildSize.value) {
+    buildSize.value = null
+    return
+  }
+  const target = objects.value.find(object => object.id === targetId)
+  const unitIds = selectedUnits.value
+    .filter(unit => unit.role === 'worker' && (target?.kind === 'resource' || unit.cargo))
+    .map(unit => unit.id)
+  if (!unitIds.length) return
+  store.commit('commandQueue/clear', unitIds)
+  store.commit('game/gather', { unitIds, targetId })
 }
 
 const selectArea = (left: number, top: number, right: number, bottom: number, additive: boolean) => {

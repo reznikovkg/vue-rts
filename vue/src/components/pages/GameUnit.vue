@@ -42,6 +42,12 @@
       <rect x="-12" y="-37" width="24" height="4" fill="#303b31" />
       <rect x="-12" y="-37" :width="24 * unit.health / unit.maxHealth" height="4" fill="#e65a50" />
     </g>
+    <g v-if="gatherElapsed != null" class="gather-progress" pointer-events="none"
+        role="progressbar" aria-label="Добыча одной единицы"
+        :aria-valuenow="Math.round(gatherProgress * 100)">
+      <rect x="-12" :y="gatherBarY" width="24" height="4" fill="#303b31" />
+      <rect x="-12" :y="gatherBarY" :width="24 * gatherProgress" height="4" fill="#ffe08a" />
+    </g>
   </g>
 </template>
 
@@ -53,14 +59,18 @@ import { UNIT_RADIUS } from '@/game/occupancy'
 import { worldToScreen } from '@/game/map'
 import { groupColor } from '@/game/groups'
 import { facingFromStep, type UnitFacing } from '@/game/facing'
+import { GATHER_INTERVAL } from '@/game/resources'
 
-const props = defineProps<{ unit: Unit; moveEvent?: MoveEvent; queue?: MoveEvent[] }>()
+const props = defineProps<{ unit: Unit; moveEvent?: MoveEvent; queue?: MoveEvent[]; gatherElapsed?: number | null }>()
 const emit = defineEmits<{ select: [additive: boolean]; target: [queue: boolean] }>()
 
 const unitScreen = computed(() => worldToScreen(props.unit.x, props.unit.y))
+const gatherProgress = computed(() => Math.min(1, (props.gatherElapsed ?? 0) / GATHER_INTERVAL))
+const gatherBarY = computed(() => props.unit.health < props.unit.maxHealth ? -43 : -37)
 const model = computed(() => {
   if (props.unit.terrain === 'water') return 'boat'
-  return props.unit.role === 'worker' ? 'worker' : 'guard'
+  if (props.unit.role === 'worker') return props.unit.cargo ? 'worker-loaded' : 'worker'
+  return 'guard'
 })
 const facing = ref<UnitFacing>('sw')
 

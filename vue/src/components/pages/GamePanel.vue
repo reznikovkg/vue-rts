@@ -88,6 +88,13 @@
         <dd>{{ units[0].attackSpeed }}</dd>
         <dt>Местность</dt>
         <dd>{{ units[0].terrain === 'water' ? 'вода' : 'суша' }}</dd>
+        <template v-if="units[0].role === 'worker'">
+          <dt>Груз</dt>
+          <dd>
+            {{ units[0].cargo ? stockAmount(units[0].cargo) : 0 }}/{{ WORKER_CAPACITY }}
+            <div v-for="({ name, amount }) in cargoContents" :key="name">{{ name }}: {{ amount }}</div>
+          </dd>
+        </template>
       </dl>
       <div class="buttons">
         <button type="button" class="danger" @click="emit('destroy')">Самоуничтожение</button>
@@ -99,10 +106,10 @@
 <script setup lang="ts">
 import type { Building } from '@/game/occupancy'
 import type { Unit, UnitRole } from '@/game/Unit'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { groupColor } from '@/game/groups'
 import { scenarios } from '@/game/scenarios'
-import { resourceNames, type ResourceStock } from '@/game/resources'
+import { resourceNames, resourceTypes, stockAmount, WORKER_CAPACITY, type ResourceStock } from '@/game/resources'
 
 const props = defineProps<{
   buildSize: number | null
@@ -128,6 +135,13 @@ const emit = defineEmits<{
 
 const chosenScenario = ref(props.scenarioIndex)
 watch(() => props.scenarioIndex, index => chosenScenario.value = index)
+const cargoContents = computed(() => {
+  const cargo = props.units[0]?.cargo
+  if (!cargo) return []
+  return resourceTypes.filter(type => cargo[type] > 0)
+    .map(type => ({ name: resourceNames[type], amount: cargo[type] }))
+})
+
 const buildingSizes = [1, 2, 3, 4]
 </script>
 

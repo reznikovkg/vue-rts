@@ -1,4 +1,5 @@
 import type { Terrain } from './terrain'
+import type { ResourceStock } from './resources'
 
 export type UnitRole = 'fighter' | 'worker'
 
@@ -33,6 +34,7 @@ export class Unit {
     terrain: Terrain
     group: number
     role: UnitRole
+    cargo: ResourceStock | null = null
     selected = false
 
     constructor(id: number, x: number, y: number, speed: number, terrain: Terrain = 'land', group = 1, role: UnitRole = 'fighter') {
