@@ -1,4 +1,5 @@
 import { shallowReactive } from 'vue'
+import { sandbox } from './sandbox'
 import type { TileMap } from './map'
 import { readDrafts, toScenario, type Draft } from './editor'
 import type { ResourceStock } from './resources'
@@ -43,32 +44,7 @@ const squad = (x: number, y: number, group: number, count: number, extra: Partia
   }))
 
 const presets: Scenario[] = [
-  {
-    name: 'Песочница',
-    description: 'Четыре нации стоят на месте и ждут приказов.',
-    units: [
-      { x: 80, y: 80, group: 1, speed: 150 },
-      { x: -240, y: -120, group: 1, speed: 110, role: 'archer' },
-      { x: 360, y: -160, group: 2, speed: 190 },
-      { x: -200, y: 280, group: 1, speed: 130, terrain: 'water' },
-      { x: 0, y: -120, group: 1, role: 'worker' },
-      ...squad(360, 240, 3, 2, { speed: 140 }),
-      ...squad(-640, -160, 4, 3, { speed: 140 }),
-    ],
-    objects: [
-      { x: 160, y: 80, size: 2, group: 1 },
-      { x: 480, y: -280, size: 2, group: 2 },
-      { x: 520, y: 360, size: 2, group: 3 },
-      { x: -720, y: -240, size: 2, group: 4 },
-      { x: 240, y: -80, size: 2, group: 1, kind: 'warehouse' },
-      { x: -240, y: 0, size: 2, group: 1, kind: 'market' },
-      { x: -180, y: -260, size: 1, kind: 'resource', resource: 'forest', remaining: 15 },
-      { x: -20, y: -300, size: 1, kind: 'resource', resource: 'stone', remaining: 25 },
-      { x: 140, y: -260, size: 1, kind: 'resource', resource: 'ore', remaining: 20 },
-      { x: 300, y: -220, size: 1, kind: 'resource', resource: 'gold', remaining: 20 },
-    ],
-    aggressiveGroups: [],
-  },
+  sandbox,
   {
     name: 'Встречный бой',
     description: 'Шесть быстрых бойцов против пяти крепких сходятся в центре и дерутся без участия игрока.',

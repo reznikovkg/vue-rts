@@ -4,7 +4,11 @@ export const gridSize = 40
 export const tileWidth = 64
 export const tileHeight = 32
 
-export type TileMap = { size: number; water: boolean[] }
+export type TileMap = {
+    size: number
+    water: boolean[]
+    bridges?: { x: number; y: number }[]
+}
 export const activeMap = shallowRef<TileMap>()
 export const world = {
     get width() { return activeMap.value ? activeMap.value.size * gridSize : 3200 },

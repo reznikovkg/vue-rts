@@ -56,13 +56,26 @@
       </defs>
       <polygon :points="mapOutline" fill="url(#meadow)" stroke="#b9cba5" stroke-width="2" />
       <polygon :points="mapOutline" fill="url(#grass)" />
-      <polygon v-for="outline in waterOutlines" :key="outline" :points="outline" fill="url(#lake)"
-               stroke="#addaaf" :stroke-width="activeMap ? 0 : 4" />
+      <path :d="waterPath" fill="url(#lake)" stroke="#addaaf" :stroke-width="activeMap ? 0 : 4" />
       <g v-if="grid || axes" pointer-events="none">
         <line v-for="(line, index) in gridLines" :key="index"
               :x1="line.start.x" :y1="line.start.y" :x2="line.end.x" :y2="line.end.y"
               :stroke="axes && line.isAxis ? '#fff3b7' : grid ? '#233d2942' : 'none'"
               :stroke-width="axes && line.isAxis ? 2 : 0.8" />
+      </g>
+      <g v-for="bridge in bridges" :key="bridge.y" :transform="`translate(${bridge.x} ${bridge.y})`"
+         class="bridge" pointer-events="none">
+        <g transform="matrix(1 .5 -1 .5 0 0)">
+          <rect x="-72" y="-32" width="144" height="64" fill="#65412c" />
+          <rect v-for="i in 16" :key="i" :x="(i - 9) * 9" y="-31" width="8" height="60"
+                :fill="i % 3 ? '#c59053' : '#dbab69'" />
+          <path d="M-72 -28H72M-72 27H72" stroke="#794427" stroke-width="5" />
+          <path d="M-72 -30H72M-72 25H72" stroke="#efbd77" stroke-width="2" />
+        </g>
+        <g v-for="[x, y] in [[-92, -18], [-36, -46], [36, 46], [92, 18]]" :key="x" :transform="`translate(${x} ${y})`">
+          <rect x="-4" y="-10" width="8" height="12" fill="#643a23" />
+          <ellipse cy="-10" rx="4" ry="2" fill="#ffd28c" />
+        </g>
       </g>
       <g v-if="axes" fill="#fff3b7" font-size="13">
         <circle cx="0" cy="0" r="4" />
@@ -93,9 +106,10 @@ import {
   mapOutline,
   gridLines,
 } from '@/game/map'
-import { waterOutlines } from '@/game/terrain'
+import { waterPath } from '@/game/terrain'
 
 const props = defineProps<{ cursor: string; grid: boolean; axes: boolean; speed: number; locked: boolean }>()
+const bridges = computed(() => activeMap.value?.bridges?.map(p => worldToScreen(p.x, p.y)))
 const grass = [
   [15, 47, .9], [28, 54, .52], [82, 176, 1.1], [136, 166, .55], [116, 22, .58],
   [194, 80, .9], [259, 203, .8], [275, 198, .46], [310, 48, 1], [346, 144, .72],

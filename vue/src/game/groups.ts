@@ -7,6 +7,7 @@ const nations = [
   { name: 'Халифат', color: '#9be07a' },
   { name: 'Япония', color: '#f4f1e8' },
   { name: 'Ацтеки', color: '#ff9f45' },
+  { name: 'Армяне', color: '#00ffff' },
 ]
 
 export const groupColor = (group: number) => nations[(group - 1) % nations.length].color

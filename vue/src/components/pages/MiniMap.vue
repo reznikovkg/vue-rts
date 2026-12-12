@@ -14,8 +14,10 @@
          preserveAspectRatio="none" @pointerdown="pan" @pointermove="drag"
          role="img" aria-label="Мини-карта местности">
       <g :transform="inverse">
-        <polygon v-for="points in waterOutlines" :key="points" :points="points" fill="#579daf" />
+        <path :d="waterPath" fill="#579daf" />
       </g>
+      <rect v-for="bridge in activeMap?.bridges" :key="bridge.y" :x="bridge.x - 2 * gridSize" :y="bridge.y - gridSize"
+            :width="4 * gridSize" :height="2 * gridSize" fill="#cfaa71" />
       <g v-for="object in objects" :key="object.id">
         <circle v-if="object.kind === 'resource'" :cx="object.x" :cy="object.y" :r="dot * 0.6" fill="#ece1c7" />
         <rect v-else :x="object.x - dot" :y="object.y - dot" :width="dot * 2" :height="dot * 2"
@@ -31,8 +33,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useStore } from 'vuex'
-import { screenToWorld, world, worldToScreen } from '@/game/map'
-import { waterOutlines } from '@/game/terrain'
+import { activeMap, gridSize, screenToWorld, world, worldToScreen } from '@/game/map'
+import { waterPath } from '@/game/terrain'
 import { groupColor } from '@/game/groups'
 import type { MapObject } from '@/game/occupancy'
 import type { Unit } from '@/game/Unit'
