@@ -27,10 +27,15 @@
     <text pointer-events="none" :x="center.x" :y="labelY" text-anchor="middle" fill="#fff" font-size="11">
       {{ object.health }}/{{ object.maxHealth }} HP
     </text>
-    <text v-if="object.kind === 'warehouse'" class="warehouse-stock" pointer-events="none"
-        :x="center.x" :y="labelY + 12" text-anchor="middle" fill="#ffe08a" font-size="11">
-      Запасы: {{ storedAmount }}
-    </text>
+    <g v-if="object.kind === 'warehouse'" class="warehouse-stock" pointer-events="none"
+        :transform="`translate(${center.x - stockWidth / 2} ${labelY + 4})`">
+      <rect :width="stockWidth" height="19" rx="4" fill="#18271e" fill-opacity="0.9" />
+      <g v-for="(type, index) in resourceTypes" :key="type" :transform="`translate(${index * slotWidth} 0)`">
+        <title>{{ resourceNames[type] }} · {{ object.stock[type] }}</title>
+        <GameModel :model="type" :x="9" :y="14" :scale="0.4" />
+        <text x="19" y="13.5" font-size="11" fill="#ffe08a">{{ object.stock[type] }}</text>
+      </g>
+    </g>
   </g>
 </template>
 
@@ -38,6 +43,7 @@
 import { computed } from 'vue'
 import GameModel from './GameModel.vue'
 import { objectCorners, type Building } from '@/game/occupancy'
+import { resourceNames, resourceTypes } from '@/game/resources'
 import { groupColor } from '@/game/groups'
 import { tileWidth, worldToScreen } from '@/game/map'
 import type { BuildingView } from '@/game/facing'
@@ -52,16 +58,24 @@ const corners = computed(() => objectCorners(props.object))
 const points = computed(() => corners.value.map(point => `${point.x},${point.y}`).join(' '))
 const center = computed(() => worldToScreen(props.object.x, props.object.y))
 const scale = computed(() => props.object.size * tileWidth / (props.object.kind === 'warehouse' ? 82 : 84))
-const labelHeight = computed(() => props.object.kind === 'warehouse' ? 49 : 55.05)
-const labelY = computed(() => center.value.y - labelHeight.value * scale.value - (props.object.kind === 'warehouse' ? 20 : 8))
-const storedAmount = computed(() => props.object.kind === 'warehouse'
-  ? Object.values(props.object.stock).reduce((sum, amount) => sum + amount, 0)
-  : 0)
+const roofHeight = { building: 55.05, warehouse: 41.1 }
+const labelY = computed(() => center.value.y - roofHeight[props.object.kind] * scale.value
+  - (props.object.kind === 'warehouse' ? 28 : 8))
+const slotWidth = computed(() => {
+  if (props.object.kind !== 'warehouse') return 0
+  const maxAmount = Math.max(...Object.values(props.object.stock))
+  return 19 + Math.max(2, String(maxAmount).length) * 6.5
+})
+const stockWidth = computed(() => slotWidth.value * resourceTypes.length)
 </script>
 
 <style scoped lang="scss">
 .building {
   cursor: pointer;
+
+  .warehouse-stock use {
+    filter: brightness(1.35);
+  }
 
   &:focus:not(:focus-visible) {
     outline: none;
