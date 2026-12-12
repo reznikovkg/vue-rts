@@ -45,17 +45,21 @@ const squad = (x: number, y: number, group: number, count: number, extra: Partia
 const presets: Scenario[] = [
   {
     name: 'Песочница',
-    description: 'Две группы стоят на месте и ждут приказов.',
+    description: 'Четыре нации стоят на месте и ждут приказов.',
     units: [
       { x: 80, y: 80, group: 1, speed: 150 },
       { x: -240, y: -120, group: 1, speed: 110, role: 'archer' },
       { x: 360, y: -160, group: 2, speed: 190 },
       { x: -200, y: 280, group: 1, speed: 130, terrain: 'water' },
       { x: 0, y: -120, group: 1, role: 'worker' },
+      ...squad(360, 240, 3, 2, { speed: 140 }),
+      ...squad(-640, -160, 4, 3, { speed: 140 }),
     ],
     objects: [
       { x: 160, y: 80, size: 2, group: 1 },
       { x: 480, y: -280, size: 2, group: 2 },
+      { x: 520, y: 360, size: 2, group: 3 },
+      { x: -720, y: -240, size: 2, group: 4 },
       { x: 240, y: -80, size: 2, group: 1, kind: 'warehouse' },
       { x: -180, y: -260, size: 1, kind: 'resource', resource: 'forest', remaining: 15 },
       { x: -20, y: -300, size: 1, kind: 'resource', resource: 'stone', remaining: 25 },
@@ -100,6 +104,20 @@ const presets: Scenario[] = [
       { x: 1000, y: 800, size: 2, group: 3 },
     ],
     aggressiveGroups: [1, 2, 3],
+  },
+  {
+    name: 'Мир наций',
+    description: 'Шесть наций разной силы. Нажмите P, чтобы заключить союзы до начала боёв.',
+    units: [
+      ...squad(-880, -700, 1, 4), ...squad(-30, -760, 2, 6), ...squad(820, -700, 3, 3),
+      ...squad(-880, 580, 4, 2), ...squad(-30, 640, 5, 5), ...squad(820, 580, 6, 3),
+    ],
+    objects: [
+      { x: -1000, y: -800, size: 2, group: 1 }, { x: 0, y: -900, size: 2, group: 2 },
+      { x: 1000, y: -800, size: 2, group: 3 }, { x: -1000, y: 800, size: 2, group: 4 },
+      { x: 0, y: 800, size: 2, group: 5 }, { x: 1000, y: 800, size: 2, group: 6 },
+    ],
+    aggressiveGroups: [2, 3, 4, 5, 6],
   },
 ]
 

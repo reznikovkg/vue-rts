@@ -17,6 +17,8 @@ import { findPath } from '@/game/pathfinding'
 import { scenarios, createScenario, type Scenario } from '@/game/scenarios'
 import { updateGathering } from '@/game/gathering'
 import { emptyStock, type GatherEvent } from '@/game/resources'
+import { aliveGroups, decideAlliance, isAllied, isEnemy, pairKey } from '@/game/diplomacy'
+import { groupName } from '@/game/groups'
 
 type GameState = {
   reserves: Record<number, ResourceStock>
@@ -31,7 +33,9 @@ type GameState = {
   aggressiveGroups: number[]
   aggressionTimer: number
   startGroupCount: number
-  winner: number | null
+  winners: number[] | null
+  alliances: string[]
+  diplomacyReply: string
   selectedObjectId: number | null
   nextObjectId: number
   nextUnitId: number
@@ -104,7 +108,7 @@ const attackNearestEnemies = (state: GameState, delta: number) => {
       ...state.units.map(other => ({ kind: 'unit' as const, place: other })),
       ...state.objects.filter((object): object is Building => object.kind !== 'resource')
         .map(object => ({ kind: 'object' as const, place: object })),
-    ].filter(candidate => candidate.place.group !== unit.group)
+    ].filter(candidate => isEnemy(state.alliances, unit.group, candidate.place.group))
 
     let nearest: AttackTarget | null = null
     let nearestDistance = Infinity
@@ -120,16 +124,12 @@ const attackNearestEnemies = (state: GameState, delta: number) => {
   })
 }
 
-const aliveGroups = (state: Pick<GameState, 'units' | 'objects'>) =>
-  [...new Set([
-    ...state.units.map(unit => unit.group),
-    ...state.objects.flatMap(object => object.kind === 'resource' ? [] : [object.group]),
-  ])]
-
+// Игра кончается, когда все выжившие нации — союзники друг другу.
 const checkGameEnd = (state: GameState) => {
   const groups = aliveGroups(state)
-  if (state.startGroupCount < 2 || groups.length > 1) return
-  state.winner = groups[0] ?? 0
+  if (state.startGroupCount < 2) return
+  if (groups.some(a => groups.some(b => isEnemy(state.alliances, a, b)))) return
+  state.winners = groups
   state.events = []
   state.attacks = []
   state.gathering = []
@@ -152,7 +152,9 @@ const scenarioState = (scenario: Scenario) => {
     aggressiveGroups: scenario.aggressiveGroups,
     aggressionTimer: 0,
     startGroupCount: aliveGroups({ units, objects }).length,
-    winner: null,
+    winners: null,
+    alliances: [] as string[],
+    diplomacyReply: '',
     selectedObjectId: null,
     nextObjectId: objects.length + 1,
     nextUnitId: units.length + 1,
@@ -178,7 +180,7 @@ const updateAttacks = (state: GameState, delta: number) => {
     const unit = state.units.find(unit => unit.id === attack.unitId)
     const place = findTarget(state, attack.target)
     const move = state.events.find(event => event.unitId === attack.unitId)
-    if (!unit || !place || place.health <= 0) {
+    if (!unit || !place || place.health <= 0 || !isEnemy(state.alliances, unit.group, place.group)) {
       if (move) state.events = state.events.filter(event => event !== move)
       return false
     }
@@ -225,8 +227,29 @@ export default {
     },
     setPlayerGroup: (state: GameState, group: number) => {
       state.playerGroup = group
+      state.diplomacyReply = ''
       state.units.forEach(unit => unit.selected = false)
       state.selectedObjectId = null
+    },
+    proposeAlliance: (state: GameState, group: number) => {
+      const from = state.playerGroup
+      if (state.winners !== null || !isEnemy(state.alliances, from, group)) return
+      const decision = decideAlliance(state, from, group)
+      if (!decision.accepted) {
+        state.diplomacyReply = `${groupName(decision.voter)}: отказ — ${decision.reason}.`
+        return
+      }
+      const { members } = decision
+      members.forEach(a => members.forEach(b => {
+        if (a < b && !isAllied(state.alliances, a, b)) state.alliances.push(pairKey(a, b))
+      }))
+      state.diplomacyReply = `Союз заключён: ${members.map(groupName).join(', ')}.`
+    },
+    declareRivalry: (state: GameState, group: number) => {
+      if (state.winners !== null || !isAllied(state.alliances, state.playerGroup, group)) return
+      // Новый враг исключается из всего блока, чтобы союзники не дружили с воюющими сторонами.
+      state.alliances = state.alliances.filter(key => !key.split(':').includes(String(group)))
+      state.diplomacyReply = `${groupName(group)} теперь враг вам и всему вашему союзу.`
     },
     selectObject: (state: GameState, id: number) => {
       state.units.forEach(unit => unit.selected = false)
@@ -252,7 +275,7 @@ export default {
       const place = findTarget(state, target)
       if (!place) return
       const attackers = state.units
-        .filter(unit => unit.role !== 'worker' && unitIds.includes(unit.id) && unit.group !== place.group)
+        .filter(unit => unit.role !== 'worker' && unitIds.includes(unit.id) && isEnemy(state.alliances, unit.group, place.group))
         .map(unit => unit.id)
       state.attacks = state.attacks.filter(attack => !attackers.includes(attack.unitId))
       state.events = state.events.filter(event => !attackers.includes(event.unitId))
@@ -267,7 +290,7 @@ export default {
       planMoves(state, moves)
     },
     gather: (state: GameState, { unitIds, targetId }: { unitIds: number[]; targetId: number }) => {
-      if (state.winner !== null) return
+      if (state.winners !== null) return
       const target = state.objects.find(object => object.id === targetId)
       if (!target || target.kind === 'building') return
       const workers = state.units.filter(unit => unitIds.includes(unit.id)
@@ -296,7 +319,7 @@ export default {
       planMoves(state, state.events.map(({ unitId, x, y }) => ({ unitId, x, y })))
     },
     nextFrame: (state: GameState, delta: number) => {
-      if (state.paused || state.winner !== null) return
+      if (state.paused || state.winners !== null) return
       state.events = state.events.filter(event => {
         const unit = state.units.find(unit => unit.id === event.unitId)
         if (!unit) return false
