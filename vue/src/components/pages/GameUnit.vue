@@ -21,7 +21,7 @@
       class="unit"
       :transform="`translate(${unitScreen.x} ${unitScreen.y})`"
       role="button"
-      aria-label="Персонаж"
+      :aria-label="unit.terrain === 'water' ? 'Лодка' : roleNames[unit.role]"
       :aria-pressed="unit.selected"
       tabindex="0"
       @click.stop="emit('select', $event.shiftKey)"
@@ -30,32 +30,52 @@
       @keydown.space.stop.prevent="emit('select', $event.shiftKey)"
   >
     <ellipse v-if="unit.selected" rx="18" ry="9" fill="none" stroke="#ffe08a" stroke-width="2" />
-    <circle
-        cy="-10"
-        :r="UNIT_RADIUS - 1"
-        :fill="groupColor(unit.group)"
-        :stroke="unit.terrain === 'water' ? '#d8f4ff' : '#493618'"
-        :stroke-dasharray="unit.terrain === 'water' ? '4 2' : undefined"
-        stroke-width="2"
+    <g v-if="unit.selected" pointer-events="none" :transform="`rotate(${facingAngle(unit.facing)})`">
+      <path d="M 22 0 L 16 -3 L 16 3 Z" fill="#ffe08a" />
+    </g>
+    <ellipse rx="12" ry="4" fill="#19261e" opacity="0.42" pointer-events="none" />
+    <circle cy="-10" :r="UNIT_RADIUS" fill="transparent" />
+    <GameModel
+        :model="model"
+        :view="unit.facing"
+        :scale="0.7"
+        :color="groupColor(unit.group)"
     />
     <g v-if="unit.health < unit.maxHealth" pointer-events="none">
-      <rect x="-12" y="-29" width="24" height="4" fill="#303b31" />
-      <rect x="-12" y="-29" :width="24 * unit.health / unit.maxHealth" height="4" fill="#e65a50" />
+      <rect x="-12" y="-37" width="24" height="4" fill="#303b31" />
+      <rect x="-12" y="-37" :width="24 * unit.health / unit.maxHealth" height="4" fill="#e65a50" />
+    </g>
+    <g v-if="gatherElapsed != null" class="gather-progress" pointer-events="none"
+        role="progressbar" aria-label="Добыча одной единицы"
+        :aria-valuenow="Math.round(gatherProgress * 100)">
+      <rect x="-12" :y="gatherBarY" width="24" height="4" fill="#303b31" />
+      <rect x="-12" :y="gatherBarY" :width="24 * gatherProgress" height="4" fill="#ffe08a" />
     </g>
   </g>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Unit, MoveEvent } from '@/game/Unit'
+import GameModel from './GameModel.vue'
+import { roleNames, type Unit, type MoveEvent } from '@/game/Unit'
 import { UNIT_RADIUS } from '@/game/occupancy'
 import { worldToScreen } from '@/game/map'
 import { groupColor } from '@/game/groups'
+import { facingAngle } from '@/game/facing'
+import { GATHER_INTERVAL } from '@/game/resources'
 
-const props = defineProps<{ unit: Unit; moveEvent?: MoveEvent; queue?: MoveEvent[] }>()
+const props = defineProps<{ unit: Unit; moveEvent?: MoveEvent; queue?: MoveEvent[]; gatherElapsed?: number | null }>()
 const emit = defineEmits<{ select: [additive: boolean]; target: [queue: boolean] }>()
 
 const unitScreen = computed(() => worldToScreen(props.unit.x, props.unit.y))
+const gatherProgress = computed(() => Math.min(1, (props.gatherElapsed ?? 0) / GATHER_INTERVAL))
+const gatherBarY = computed(() => props.unit.health < props.unit.maxHealth ? -43 : -37)
+const model = computed(() => {
+  if (props.unit.terrain === 'water') return 'boat'
+  if (props.unit.role === 'worker') return props.unit.cargo ? 'worker-loaded' : 'worker'
+  return props.unit.role === 'archer' ? 'archer' : 'guard'
+})
+
 const targetScreen = computed(() => worldToScreen(
   props.moveEvent?.x ?? props.unit.x,
   props.moveEvent?.y ?? props.unit.y,

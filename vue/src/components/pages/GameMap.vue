@@ -24,13 +24,32 @@
         ромбовидная сетка отмечает шаг в {{ gridSize }} мировых единиц.
       </desc>
 
+      <defs>
+        <pattern
+            v-for="tile in terrainTiles"
+            :id="`terrain-${tile.name}`"
+            :key="tile.name"
+            width="64"
+            height="32"
+            patternUnits="userSpaceOnUse"
+        >
+          <rect width="64" height="32" :fill="tile.ground" />
+          <GameModel
+              v-for="([x, y], index) in tilePositions"
+              :key="index"
+              :model="tile.model"
+              :x="x"
+              :y="y"
+          />
+        </pattern>
+      </defs>
       <polygon
           :points="mapOutline"
-          fill="#354c2e"
+          fill="url(#terrain-land)"
           stroke="#b9cba5"
           stroke-width="2"
       />
-      <polygon :points="waterOutline" fill="#426f88" stroke="#8db9ca" stroke-width="2" />
+      <polygon v-for="outline in waterOutlines" :key="outline" :points="outline" fill="url(#terrain-water)" stroke="#8db9ca" stroke-width="2" />
       <line
           v-for="(line, index) in gridLines"
           :key="index"
@@ -57,9 +76,9 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import GameModel from './GameModel.vue'
 import {
-  worldWidth,
-  worldHeight,
+  world,
   gridSize,
   screenToWorld,
   worldToScreen,
@@ -68,7 +87,14 @@ import {
   mapOutline,
   gridLines,
 } from '@/game/map'
-import { waterOutline } from '@/game/terrain'
+import { waterOutlines } from '@/game/terrain'
+
+const terrainTiles = [
+  { name: 'land', model: 'tile-land', ground: '#465e43' },
+  { name: 'water', model: 'tile-water', ground: '#3d6678' },
+] as const
+// Four half-diamonds meet inside each repeat of the isometric pattern.
+const tilePositions = [[32, 0], [0, 16], [64, 16], [32, 32]]
 
 const emit = defineEmits<{
   tick: [delta: number]
@@ -99,8 +125,8 @@ const onContextMenu = (event: MouseEvent) => {
   if (!target) return
   emit(
       'command',
-      Math.max(-worldWidth / 2, Math.min(worldWidth / 2, target.x)),
-      Math.max(-worldHeight / 2, Math.min(worldHeight / 2, target.y)),
+      Math.max(-world.width / 2, Math.min(world.width / 2, target.x)),
+      Math.max(-world.height / 2, Math.min(world.height / 2, target.y)),
       event.shiftKey,
   )
 }
@@ -214,8 +240,8 @@ const updateFrame = (time: number) => {
       - Number(pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp'))
   const distance = CAMERA_SPEED * delta / (Math.hypot(dx, dy) || 1)
 
-  cameraX.value = Math.max(-projectedWidth / 2, Math.min(projectedWidth / 2, cameraX.value + dx * distance))
-  cameraY.value = Math.max(-projectedHeight / 2, Math.min(projectedHeight / 2, cameraY.value + dy * distance))
+  cameraX.value = Math.max(-projectedWidth.value / 2, Math.min(projectedWidth.value / 2, cameraX.value + dx * distance))
+  cameraY.value = Math.max(-projectedHeight.value / 2, Math.min(projectedHeight.value / 2, cameraY.value + dy * distance))
   emit('tick', delta)
   animationFrame = requestAnimationFrame(updateFrame)
 }

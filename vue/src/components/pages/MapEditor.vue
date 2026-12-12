@@ -1,0 +1,309 @@
+<template>
+  <main class="editor">
+    <header><h1>Редактор карты</h1><RouterLink to="/">К игре</RouterLink></header>
+    <template v-if="!draft">
+      <form class="bar" @submit.prevent="create">
+        <label>Секций на сторону <input v-model.number="size" type="number" min="1" max="80" required></label>
+        <button>Создать карту {{ size }} × {{ size }}</button>
+      </form>
+      <section v-if="library.length">
+        <h2>Сохранённые карты</h2>
+        <div v-for="item in library" :key="item.id" class="bar">
+          <strong>{{ item.name }}</strong><span>{{ item.size }} × {{ item.size }}</span>
+          <button @click="openDraft(item)">Редактировать</button>
+          <button @click="launch(item)">Запустить</button>
+          <button @click="remove(item)">Удалить</button>
+        </div>
+      </section>
+    </template>
+    <template v-else>
+      <div class="bar">
+        <label>Название <input v-model.trim="draft.name" maxlength="80"></label>
+        <strong>{{ draft.size }} × {{ draft.size }}</strong>
+        <button @click="save(false)">Сохранить</button>
+        <button @click="save(true)">Сохранить и играть</button>
+        <button @click="close">К списку карт</button>
+      </div>
+      <div class="layout">
+        <aside>
+          <fieldset>
+            <legend>Размещение</legend>
+            <label>Инструмент
+              <select v-model="brush">
+                <option value="land">Суша</option><option value="water">Вода</option>
+                <option v-for="(label, kind) in pieces" :key="kind" :value="kind">{{ label }}</option>
+                <option value="erase">Убрать объект или персонажа</option>
+              </select>
+            </label>
+            <label v-if="brush in roleNames || ['building','warehouse','boat'].includes(brush)">Владелец
+              <select v-model.number="owner"><option v-for="(_, i) in draft.sides" :key="i" :value="i + 1">{{ groupName(i + 1) }}</option></select>
+            </label>
+            <label v-if="brush === 'building' || brush === 'warehouse'">Сторона здания
+              <select v-model.number="span"><option v-for="n in 4" :key="n" :value="n">{{ n }}</option></select>
+            </label>
+            <label v-if="brush in resourceNames">Количество ресурса <input v-model.number="amount" type="number" min="1"></label>
+            <p v-if="terrainBrush">Протяните от одного угла до другого и отпустите, чтобы залить область. Клик меняет одну клетку.</p>
+            <p v-else-if="buildingBrush">Наведите на центр здания и нажмите, чтобы разместить. Красная рамка показывает, где строительство невозможно.</p>
+            <p v-else>Нажмите клетку для размещения.</p>
+          </fieldset>
+          <fieldset>
+            <legend>Нации и начальные запасы</legend>
+            <label>Играть за
+              <select v-model.number="draft.player"><option v-for="(_, i) in draft.sides" :key="i" :value="i + 1">{{ groupName(i + 1) }}</option></select>
+            </label>
+            <details v-for="(side, i) in draft.sides" :key="i" :open="i === 0">
+              <summary :style="{ color: groupColor(i + 1) }">{{ groupName(i + 1) }} · {{ i + 1 === draft.player ? 'свои' : 'враги' }}</summary>
+              <label><input v-model="side.aggressive" type="checkbox"> Автоатака</label>
+              <label v-for="(name, key) in resourceNames" :key="key">{{ name }}
+                <input v-model.number="side.stock[key]" type="number" min="0">
+              </label>
+            </details>
+            <button @click="draft.sides.push({ stock: startingStock(), aggressive: true })">Добавить нацию</button>
+          </fieldset>
+        </aside>
+        <div class="scroll"><div class="grid" :class="{ drawing: terrainBrush }"
+                  :style="{ gridTemplateColumns: 'repeat(' + draft.size + ', 2.4rem)' }"
+                  @pointerdown="startFill" @pointermove="moveFill" @pointerup="finishFill" @pointerleave="hoverCell = null"
+                  @focusout="hoverCell = null"
+                  @lostpointercapture="cancelFill" @pointercancel="cancelFill" @keydown.esc="selection = null">
+          <button v-for="(wet, cell) in draft.water" :key="cell" class="cell"
+                  :data-cell="cell"
+                  @pointerenter="buildingBrush && (hoverCell = cell)" @focus="buildingBrush && (hoverCell = cell)"
+                  :class="{ water: wet }" :style="{ color: occupantColor(cell) }"
+                  :title="cellLabel(cell)" :aria-label="cellLabel(cell)" @click="(!terrainBrush || $event.detail === 0) && paint(cell)">
+            {{ occupants[cell] ? signs[occupants[cell].kind] : wet ? '≈' : '' }}
+          </button>
+          <div v-if="buildingPreview" class="preview building" :class="{ blocked: !buildingPreview.valid }"
+               :style="{ left: buildingPreview.x * 100 / draft.size + '%', top: buildingPreview.y * 100 / draft.size + '%',
+                         width: buildingPreview.visibleSize * 100 / draft.size + '%', height: buildingPreview.visibleSize * 100 / draft.size + '%' }">
+            <span>{{ buildingPreview.valid ? '✓' : '×' }} {{ pieces[buildingPreview.p.kind] }} {{ span }}×{{ span }}</span>
+          </div>
+          <div v-if="area" class="preview" :class="{ wet: brush === 'water' }"
+               :style="{ left: area.x * 100 / draft.size + '%', top: area.y * 100 / draft.size + '%',
+                         width: area.width * 100 / draft.size + '%', height: area.height * 100 / draft.size + '%' }">
+            <span>{{ area.width }}×{{ area.height }}</span>
+          </div>
+        </div></div>
+      </div>
+    </template>
+    <p role="status" aria-live="polite">{{ message }}</p>
+  </main>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useRouter, onBeforeRouteLeave } from 'vue-router'
+import { useStore } from 'vuex'
+import { groupColor, groupName } from '@/game/groups'
+import { resourceNames } from '@/game/resources'
+import { startingStock } from '@/game/economy'
+import { roleNames } from '@/game/Unit'
+import { scenarios, refreshScenarios } from '@/game/scenarios'
+import { pieces, footprint, newDraft, readDrafts, writeDraft, deleteDraft, stockValid, type Draft, type Placement, type Piece } from '@/game/editor'
+
+const router = useRouter()
+const store = useStore()
+const draft = ref<Draft | null>(null)
+const library = ref<Draft[]>([])
+const message = ref('')
+try { library.value = readDrafts() } catch { message.value = 'Не удалось прочитать сохранённые карты.' }
+const size = ref(16)
+const owner = ref(1)
+const span = ref(1)
+const amount = ref(25)
+const brush = ref<Piece | 'land' | 'water' | 'erase'>('land')
+const terrainBrush = computed(() => brush.value === 'land' || brush.value === 'water')
+const buildingBrush = computed(() => brush.value === 'building' || brush.value === 'warehouse')
+const hoverCell = ref<number | null>(null)
+const selection = ref<{ pointer: number; first: number; last: number } | null>(null)
+const area = computed(() => {
+  if (!selection.value || !draft.value) return null
+  const { first, last } = selection.value
+  const n = draft.value.size
+  const x1 = first % n, x2 = last % n
+  const y1 = Math.floor(first / n), y2 = Math.floor(last / n)
+  return { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x1 - x2) + 1, height: Math.abs(y1 - y2) + 1 }
+})
+
+function startFill(event: PointerEvent) {
+  if (!terrainBrush.value || !event.isPrimary || event.button !== 0 || !(event.target instanceof HTMLButtonElement)) return
+  const cell = Number(event.target.dataset.cell)
+  event.target.setPointerCapture(event.pointerId)
+  selection.value = { pointer: event.pointerId, first: cell, last: cell }
+}
+function moveFill(event: PointerEvent) {
+  if (!selection.value || event.pointerId !== selection.value.pointer || !draft.value) return
+  const grid = event.currentTarget as HTMLElement
+  const bounds = grid.getBoundingClientRect()
+  const viewport = grid.parentElement!.getBoundingClientRect()
+  const n = draft.value.size
+  const tile = (pos: number, start: number, length: number) =>
+    Math.max(0, Math.min(n - 1, Math.floor((pos - start) * n / length)))
+  const x = Math.max(viewport.left, Math.min(viewport.left + grid.parentElement!.clientWidth - 1, event.clientX))
+  const y = Math.max(viewport.top, Math.min(viewport.top + grid.parentElement!.clientHeight - 1, event.clientY))
+  selection.value.last = tile(y, bounds.top, bounds.height) * n + tile(x, bounds.left, bounds.width)
+}
+function cancelFill(event: PointerEvent) {
+  if (selection.value?.pointer === event.pointerId) selection.value = null
+}
+function finishFill(event: PointerEvent) {
+  if (selection.value?.pointer !== event.pointerId || !draft.value) return
+  moveFill(event)
+  const rect = area.value!
+  selection.value = null
+  if (!terrainBrush.value) return
+  const water = brush.value === 'water'
+  let skipped = 0
+  for (let y = rect.y; y < rect.y + rect.height; y++) {
+    for (let x = rect.x; x < rect.x + rect.width; x++) {
+      const cell = y * draft.value.size + x
+      if (allowsTerrain(cell, water)) draft.value.water[cell] = water
+      else skipped++
+    }
+  }
+  message.value = skipped ? 'Пропущено занятых клеток: ' + skipped : ''
+}
+function allowsTerrain(cell: number, water: boolean) {
+  const existing = occupants.value[cell]
+  return !existing || (existing.kind === 'boat') === water
+}
+const signs: Record<Piece, string> = { fighter: 'Мч', archer: 'Лч', worker: 'Рб', boat: 'Лд', building: 'Зд',
+  warehouse: 'Ск', forest: 'Др', stone: 'Км', ore: 'Рд', gold: 'Зл' }
+const snapshot = ref('')
+const dirty = () => draft.value && JSON.stringify(draft.value) !== snapshot.value
+const canLeave = () => !dirty() || window.confirm('Выйти без сохранения изменений карты?')
+onBeforeRouteLeave(canLeave)
+
+function openDraft(item: Draft) {
+  hoverCell.value = null
+  draft.value = JSON.parse(JSON.stringify(item))
+  snapshot.value = JSON.stringify(item)
+  owner.value = item.player
+  brush.value = 'land'
+  message.value = ''
+}
+function create() {
+  if (Number.isInteger(size.value) && size.value >= 1 && size.value <= 80) openDraft(newDraft(size.value))
+}
+function close() {
+  if (canLeave()) { draft.value = null; message.value = '' }
+}
+
+const occupants = computed(() => {
+  const result: Record<number, Placement> = {}
+  if (draft.value) for (const p of draft.value.placements)
+    for (const cell of footprint(draft.value.size, p)) result[cell] = p
+  return result
+})
+function occupantColor(cell: number) {
+  const p = occupants.value[cell]
+  return p && !(p.kind in resourceNames) ? groupColor(p.group) : '#fff'
+}
+function cellLabel(cell: number) {
+  const d = draft.value!
+  const p = occupants.value[cell]
+  const detail = p ? pieces[p.kind] + (p.kind in resourceNames ? ' · ' + p.amount : ' · ' + groupName(p.group)) : ''
+  return [cell % d.size + 1, Math.floor(cell / d.size) + 1].join(', ') + ' · ' + (d.water[cell] ? 'Вода' : 'Суша') + ' ' + detail
+}
+function placementAt(cell: number, kind: Piece) {
+  const d = draft.value!
+  const size = kind === 'building' || kind === 'warehouse' ? span.value : 1
+  const origin = (coordinate: number) => Math.max(0, Math.min(d.size - size, coordinate - Math.floor(size / 2)))
+  const x = origin(cell % d.size), y = origin(Math.floor(cell / d.size))
+  const p = { cell: y * d.size + x, kind, group: owner.value, size, amount: amount.value }
+  const cells = footprint(d.size, p)
+  const valid = cells.length > 0 && cells.every(i => !occupants.value[i] && d.water[i] === (kind === 'boat'))
+  return { p, x, y, valid, visibleSize: Math.min(size, d.size) }
+}
+const buildingPreview = computed(() => {
+  const kind = brush.value
+  if (!draft.value || hoverCell.value === null || (kind !== 'building' && kind !== 'warehouse')) return null
+  return placementAt(hoverCell.value, kind)
+})
+function paint(cell: number) {
+  const d = draft.value!
+  const kind = brush.value
+  const existing = occupants.value[cell]
+  message.value = ''
+  if (kind === 'erase') {
+    if (existing) d.placements = d.placements.filter(p => p !== existing)
+    return
+  }
+  if (kind === 'land' || kind === 'water') {
+    if (!allowsTerrain(cell, kind === 'water')) {
+      message.value = 'Сначала уберите объект с клетки.'
+      return
+    }
+    d.water[cell] = kind === 'water'
+    return
+  }
+  if (kind in resourceNames && (!Number.isSafeInteger(amount.value) || amount.value < 1)) {
+    message.value = 'Укажите положительное целое количество ресурса.'
+    return
+  }
+  const { p, valid } = placementAt(cell, kind)
+  if (!valid) {
+    message.value = kind === 'boat' ? 'Для лодки нужна свободная клетка воды.' : 'Нужны свободные клетки суши в пределах карты.'
+    return
+  }
+  d.placements.push(p)
+}
+
+function save(play: boolean) {
+  const d = draft.value!
+  if (!d.name || d.sides.some(side => !stockValid(side.stock))) {
+    message.value = 'Укажите название и целые неотрицательные запасы для каждой группы.'
+    return
+  }
+  try {
+    library.value = writeDraft(d)
+    refreshScenarios(library.value)
+    snapshot.value = JSON.stringify(d)
+    message.value = 'Карта сохранена в этом браузере.'
+    if (play) launch(d)
+  } catch { message.value = 'Не удалось сохранить карту в хранилище браузера.' }
+}
+function remove(item: Draft) {
+  if (!window.confirm('Удалить сохранённую карту «' + item.name + '»?')) return
+  try {
+    library.value = deleteDraft(item.id)
+    refreshScenarios(library.value)
+    message.value = 'Карта «' + item.name + '» удалена.'
+  } catch { message.value = 'Не удалось удалить карту из хранилища браузера.' }
+}
+function launch(item: Draft) {
+  refreshScenarios(library.value)
+  const index = scenarios.length - library.value.length + library.value.findIndex(d => d.id === item.id)
+  store.commit('commandQueue/reset')
+  store.commit('game/loadScenario', index)
+  router.push('/')
+}
+</script>
+
+<style scoped>
+.editor { color: #eef4ea; background: #243421; padding: 1.2rem; }
+header, .bar { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+header { justify-content: space-between; }
+header a { color: #cde7bc; }
+.layout { display: grid; grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr); gap: 1rem; }
+aside, fieldset, .scroll { min-width: 0; }
+fieldset { border: 1px solid #72896c; margin: 0 0 1rem; padding: .8rem; }
+aside label:has(select) { flex-direction: column; align-items: stretch; }
+aside select { width: 100%; min-width: 0; }
+aside label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: .4rem 0; }
+input[type=number] { width: 5rem; }
+button, select, summary { cursor: pointer; }
+details { margin: .6rem 0; }
+.scroll { overflow: auto; max-height: 72vh; align-self: start; }
+.grid { position: relative; display: grid; width: max-content; user-select: none; }
+.grid.drawing .cell { cursor: crosshair; touch-action: pinch-zoom; }
+.preview { position: absolute; pointer-events: none; background: #98ce654d; border: 2px solid #ffe08a; }
+.preview.wet { background: #48abf773; }
+.preview.building { border-color: #b6ef93; background: #79ba6159; }
+.preview.blocked { border-color: #ff998f; background: #d7443659; }
+.preview span { display: inline-block; vertical-align: top; background: #203326; color: white; padding: 0 .2rem; font-size: .75rem; }
+.cell { height: 2.4rem; border: 1px solid #78916c; background: #395633; font-weight: bold; }
+.cell.water { background: #325f79; border-color: #709bad; }
+.cell:hover, .cell:focus-visible { outline: 2px solid #ffe08a; outline-offset: -2px; }
+@media (max-width: 700px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+</style>
