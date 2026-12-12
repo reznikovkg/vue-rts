@@ -1,5 +1,6 @@
 <template>
-  <section class="frame tray" :class="{ trading: building?.kind === 'market' && !buildSize, recruiting: building?.kind === 'building' && !buildSize }" aria-label="Панель управления">
+  <section class="frame tray" aria-label="Панель управления"
+           :class="{ trading: activeBuilding === 'market', recruiting: activeBuilding === 'building' }">
     <template v-if="buildSize">
       <div class="identity">
         <HudModel class="portrait" :model="buildKind === 'building' ? 'barracks' : buildKind" :color="color" />
@@ -16,13 +17,13 @@
       <div class="identity">
         <HudModel class="portrait" :model="building.kind === 'building' ? 'barracks' : building.kind" :color="color" />
         <div>
-          <small>{{ groupName(playerGroup) }} · {{ building.size }}×{{ building.size }}</small>
+          <small>{{ groupName(owner) }} · {{ building.size }}×{{ building.size }}</small>
           <h2>{{ buildingNames[building.kind] }}</h2>
           <progress :value="building.health" :max="building.maxHealth" aria-label="Здоровье" />
           <span>{{ building.health }} / {{ building.maxHealth }}</span>
         </div>
       </div>
-      <div v-if="building.kind === 'building'" class="section">
+      <div v-if="activeBuilding === 'building'" class="section">
         <h3>Найм</h3>
         <div class="row">
           <button v-for="(label, role) in roleNames" :key="role" class="model-btn recruit"
@@ -37,14 +38,14 @@
         <h3>На складе</h3>
         <ResourceStrip :stock="building.stock" />
       </div>
-      <MarketExchange v-else :key="building.id" :stock="stock" @exchange="store.commit('game/exchange', $event)" />
+      <MarketExchange v-else-if="activeBuilding === 'market'" :key="building.id" :stock="stock" @exchange="store.commit('game/exchange', $event)" />
     </template>
 
     <template v-else-if="units.length">
       <div v-if="single" class="identity">
         <HudModel class="portrait" :model="single.cargo ? 'worker-loaded' : models[unitKind(single)]" :color="color" />
         <div>
-          <small>{{ groupName(playerGroup) }} · {{ single.terrain === 'water' ? 'Вода' : 'Суша' }}</small>
+          <small>{{ groupName(owner) }} · {{ single.terrain === 'water' ? 'Вода' : 'Суша' }}</small>
           <h2>{{ labels[unitKind(single)] }} <small>#{{ single.id }}</small></h2>
           <progress :value="single.health" :max="single.maxHealth" aria-label="Здоровье" />
           <span>{{ single.health }} / {{ single.maxHealth }}</span>
@@ -71,7 +72,7 @@
           </button>
         </div>
       </div>
-      <div class="section orders">
+      <div v-if="!readOnly" class="section orders">
         <h3>{{ mode ? prompts[mode] : 'Приказы' }}</h3>
         <div class="row">
           <button v-for="action in actions" :key="action" :class="{ active: mode === action }"
@@ -118,6 +119,13 @@
         </div>
       </div>
     </template>
+    <div v-if="readOnly" class="section inspection">
+      <NationCrest :group="owner" />
+      <div>
+        <h3 :class="allied ? 'ally' : 'enemy'">{{ allied ? 'Союзник' : 'Враг' }}</h3>
+        <small>Только просмотр</small>
+      </div>
+    </div>
     <button v-if="!buildSize && (units.length || building)" class="plain dismiss" aria-label="Снять выделение" @click="emit('select', [])">
       <HudIcon name="close" />
     </button>
@@ -131,7 +139,7 @@ import { buildingCost, unitCosts, describeCost, canAfford } from '@/game/economy
 import { buildingNames, type Building, type MapObject } from '@/game/occupancy'
 import { roleNames, type Unit, type UnitRole } from '@/game/Unit'
 import { groupColor, groupName } from '@/game/groups'
-import { nationStrength } from '@/game/diplomacy'
+import { isAllied, nationStrength } from '@/game/diplomacy'
 import { stockAmount, WORKER_CAPACITY, type ResourceStock } from '@/game/resources'
 import HudIcon from './HudIcon.vue'
 import HudModel from './HudModel.vue'
@@ -162,8 +170,13 @@ const emit = defineEmits<{
 }>()
 const store = useStore()
 const game = computed(() => store.state.game)
-const color = computed(() => groupColor(props.playerGroup))
 const single = computed(() => props.units.length === 1 ? props.units[0] : null)
+const owner = computed(() => props.buildSize ? props.playerGroup
+  : props.building?.group ?? single.value?.group ?? props.playerGroup)
+const readOnly = computed(() => owner.value !== props.playerGroup)
+const activeBuilding = computed(() => !readOnly.value && !props.buildSize ? props.building?.kind : null)
+const allied = computed(() => isAllied(game.value.alliances, props.playerGroup, owner.value))
+const color = computed(() => groupColor(owner.value))
 const labels = { ...roleNames, boat: 'Лодка' }
 const models = { fighter: 'guard', archer: 'archer', worker: 'worker', boat: 'boat' } as const
 const unitKind = (unit: Unit) => unit.terrain === 'water' ? 'boat' : unit.role
@@ -248,6 +261,14 @@ const actions = computed(() => {
   dl { display: grid; grid-template-columns: auto auto; column-gap: 16px; font-size: 13px; color: var(--muted); }
   dd { color: var(--ivory); text-align: right; }
   .cargo { font-size: 11px; }
+}
+.tray .inspection {
+  flex-direction: row;
+  align-items: center;
+  white-space: nowrap;
+  .crest { width: 39px; height: 46px; }
+  .ally { color: #adcfa7; }
+  .enemy { color: #efa99c; }
 }
 .tray .orders {
   button { padding: 10px; color: var(--gold); }

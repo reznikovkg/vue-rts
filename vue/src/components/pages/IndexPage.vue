@@ -66,7 +66,7 @@
         :build-size="buildSize"
         :build-kind="buildKind"
         :building="selectedObject"
-        :units="selectedUnits"
+        :units="selection"
         :player-group="playerGroup"
         :stock="stock"
         :mode="mode"
@@ -162,7 +162,9 @@ const groups = computed(() => [...new Set([
   ...units.value.map(unit => unit.group),
   ...objects.value.flatMap(object => object.kind === 'resource' ? [] : [object.group]),
 ])].sort((a, b) => a - b))
-const selectedUnits = computed(() => units.value.filter(unit => unit.selected))
+const selection = computed(() => units.value.filter(unit => unit.selected))
+// Чужой юнит виден в HUD, но не попадает в приказы и очереди игрока.
+const selectedUnits = computed(() => selection.value.filter(unit => unit.group === playerGroup.value))
 const selectedObject = computed(() => objects.value.find((object): object is Building =>
   object.kind !== 'resource' && object.id === store.state.game.selectedObjectId))
 
@@ -214,7 +216,7 @@ const onKeyDown = (event: KeyboardEvent) => {
     if (mode.value || buildSize.value) {
       mode.value = null
       buildSize.value = null
-    } else if (selectedUnits.value.length || selectedObject.value) selectIds([])
+    } else if (selection.value.length || selectedObject.value) selectIds([])
     else dialog.value = 'menu'
     return
   }
@@ -271,11 +273,11 @@ watch(selectedUnits, list => {
 
 const selectUnit = (id: number, additive: boolean) => {
   if (mode.value === 'attack') return attack({ kind: 'unit', id }, additive)
-  if (units.value.find(unit => unit.id === id)?.group !== playerGroup.value) return
+  const unit = units.value.find(unit => unit.id === id)
+  if (!unit) return
+  if (!additive || unit.group !== playerGroup.value) return selectIds([id])
   const ids = selectedUnits.value.map(unit => unit.id)
-  if (!additive) {
-    selectIds([id])
-  } else if (ids.includes(id)) {
+  if (ids.includes(id)) {
     selectIds(ids.filter(selectedId => selectedId !== id))
   } else {
     selectIds([...ids, id])
@@ -285,14 +287,14 @@ const selectUnit = (id: number, additive: boolean) => {
 const selectObject = (id: number) => {
   if (mode.value === 'attack') return attack({ kind: 'object', id }, false)
   const object = objects.value.find(object => object.id === id)
-  if (!object || object.kind === 'resource' || object.group !== playerGroup.value) return
+  if (!object || object.kind === 'resource') return
   buildSize.value = null
   mode.value = null
   store.commit('game/selectObject', id)
 }
 
 const spawnUnit = (role: UnitRole) => {
-  if (selectedObject.value) store.commit('game/spawnUnit', { objectId: selectedObject.value.id, role })
+  if (selectedObject.value?.group === playerGroup.value) store.commit('game/spawnUnit', { objectId: selectedObject.value.id, role })
 }
 
 const stopSelected = () => {
@@ -367,7 +369,7 @@ const onCommand = (x: number, y: number, queue: boolean) => {
     return
   }
   mode.value = null
-  const selected = units.value.filter(unit => unit.selected)
+  const selected = [...selectedUnits.value]
   if (!selected.length) return
 
   const destination = worldToScreen(x, y)
