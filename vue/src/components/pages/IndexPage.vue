@@ -5,7 +5,7 @@
     <p>Карта {{ world.width / gridSize }} × {{ world.height / gridSize }} секций · шаг сетки {{ gridSize }}</p>
     <p>Камера: WASD или стрелки, масштаб: колесо мыши, пауза: P.</p>
     <p>Здания строятся из панели навигации под картой. ЛКМ по зданию — выбрать и создавать персонажей, ЛКМ по персонажу — выбрать, рамка мышью — выбрать группу, Shift+ЛКМ или Shift+рамка — добавить к выделению, ПКМ — идти к точке, ПКМ по врагу — атаковать, Shift+ПКМ — добавить команду в очередь.</p>
-    <p>Выбери рабочего и нажми ПКМ по ресурсу. Рабочий сам отвезёт груз на склад своей группы и вернётся за следующей партией.</p>
+    <p>Выбери рабочего и нажми ПКМ по ресурсу. Рабочий сам доставит груз на склад и вернётся за новой партией. ЛКМ по своему рынку — обменять ресурсы.</p>
 
     <GameMap
         @tick="nextFrame"
@@ -47,6 +47,13 @@
       />
       <template #overlay>
         <DiplomacyHud />
+        <MarketExchange
+            v-if="selectedObject?.kind === 'market' && winners === null"
+            :key="selectedObject.id"
+            :stock="stock"
+            @exchange="store.commit('game/exchange', $event)"
+            @close="store.commit('game/selectUnits', [])"
+        />
         <div v-if="winners !== null" class="map-message game-over" @mousedown.stop @click.stop @wheel.stop>
           <strong>Игра окончена</strong>
           <span v-if="winners.length">
@@ -95,6 +102,7 @@ import GameMap from '@/components/pages/GameMap.vue'
 import GameObject from '@/components/pages/GameObject.vue'
 import GameUnit from '@/components/pages/GameUnit.vue'
 import GamePanel from '@/components/pages/GamePanel.vue'
+import MarketExchange from '@/components/pages/MarketExchange.vue'
 import GameResource from '@/components/pages/GameResource.vue'
 import type { Unit, UnitRole, MoveEvent, AttackEvent, AttackTarget } from '@/game/Unit'
 import { UNIT_RADIUS, canPlaceObject, objectCorners, snapObject, type Building, type MapObject } from '@/game/occupancy'
@@ -177,6 +185,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 const buildSize = ref<number | null>(null)
 const buildKind = ref<Building['kind']>('building')
 const startBuilding = (size: number, kind: Building['kind']) => {
+  if (selectedObject.value?.kind === 'market') store.commit('game/selectUnits', [])
   buildSize.value = size
   buildKind.value = kind
 }
@@ -216,6 +225,7 @@ const selectUnit = (id: number, additive: boolean) => {
 const selectObject = (id: number) => {
   const object = objects.value.find(object => object.id === id)
   if (!object || object.kind === 'resource' || object.group !== playerGroup.value) return
+  if (object.kind === 'market') buildSize.value = null
   store.commit('game/selectObject', id)
 }
 

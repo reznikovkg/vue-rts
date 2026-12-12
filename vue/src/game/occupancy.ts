@@ -12,12 +12,14 @@ type Footprint = {
   size: number
 }
 
+export const buildingNames = { building: 'Здание', warehouse: 'Склад', market: 'Рынок' }
+
 export type Building = Footprint & {
   id: number
   group: number
   maxHealth: number
   health: number
-} & ({ kind: 'building' } | { kind: 'warehouse'; stock: ResourceStock })
+} & ({ kind: 'building' | 'market' } | { kind: 'warehouse'; stock: ResourceStock })
 
 export type ResourceNode = Footprint & {
   id: number

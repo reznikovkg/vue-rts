@@ -2,7 +2,7 @@
   <g
       class="building"
       role="button"
-      :aria-label="object.kind === 'warehouse' ? 'Склад' : 'Здание'"
+      :aria-label="buildingNames[object.kind]"
       :aria-pressed="selected"
       tabindex="0"
       @click.stop="emit('select')"
@@ -17,7 +17,7 @@
         stroke-width="3"
     />
     <GameModel
-        :model="object.kind === 'warehouse' ? 'warehouse' : 'barracks'"
+        :model="object.kind === 'building' ? 'barracks' : object.kind"
         :view="view"
         :x="center.x"
         :y="center.y"
@@ -42,7 +42,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import GameModel from './GameModel.vue'
-import { objectCorners, type Building } from '@/game/occupancy'
+import { buildingNames, objectCorners, type Building } from '@/game/occupancy'
 import { resourceNames, resourceTypes } from '@/game/resources'
 import { groupColor } from '@/game/groups'
 import { tileWidth, worldToScreen } from '@/game/map'
@@ -57,8 +57,8 @@ const emit = defineEmits<{ select: []; target: [queue: boolean] }>()
 const corners = computed(() => objectCorners(props.object))
 const points = computed(() => corners.value.map(point => `${point.x},${point.y}`).join(' '))
 const center = computed(() => worldToScreen(props.object.x, props.object.y))
-const scale = computed(() => props.object.size * tileWidth / (props.object.kind === 'warehouse' ? 82 : 84))
-const roofHeight = { building: 55.05, warehouse: 41.1 }
+const scale = computed(() => props.object.size * tileWidth / (props.object.kind === 'building' ? 84 : 82))
+const roofHeight = { building: 55.05, warehouse: 41.1, market: 43.5 }
 const labelY = computed(() => center.value.y - roofHeight[props.object.kind] * scale.value
   - (props.object.kind === 'warehouse' ? 28 : 8))
 const slotWidth = computed(() => {

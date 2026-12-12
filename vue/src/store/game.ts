@@ -1,4 +1,4 @@
-import { startingStock, groupStores, spend, unitCosts, buildingCost } from '@/game/economy'
+import { startingStock, groupStores, spend, unitCosts, buildingCost, exchangeQuote, type Exchange } from '@/game/economy'
 import type { ResourceStock } from '@/game/resources'
 import { Unit, type AttackEvent, type AttackTarget, type MoveEvent, type UnitRole } from '@/game/Unit'
 import {
@@ -297,7 +297,7 @@ export default {
     gather: (state: GameState, { unitIds, targetId }: { unitIds: number[]; targetId: number }) => {
       if (state.winners !== null) return
       const target = state.objects.find(object => object.id === targetId)
-      if (!target || target.kind === 'building') return
+      if (target?.kind !== 'resource' && target?.kind !== 'warehouse') return
       const workers = state.units.filter(unit => unitIds.includes(unit.id)
         && unit.role === 'worker' && unit.group === state.playerGroup
         && (target.kind === 'resource' || (target.group === unit.group && unit.cargo)))
@@ -312,6 +312,16 @@ export default {
         retry: 0,
       })))
     },
+    exchange: (state: GameState, trade: Exchange) => {
+      const market = state.objects.find(object => object.id === state.selectedObjectId)
+      const group = state.playerGroup
+      if (state.winners !== null || market?.kind !== 'market' || market.group !== group || market.health <= 0) return
+      const quote = exchangeQuote(trade)
+      const reserve = state.reserves[group]
+      if (!quote || !Number.isSafeInteger(reserve[trade.to] + quote.received)) return
+      if (!spend(groupStores(reserve, state.objects, group), { [trade.from]: trade.amount })) return
+      reserve[trade.to] += quote.received
+    },
     placeBuilding: (state: GameState, building: { x: number; y: number; size: number; kind?: Building['kind'] }) => {
       if (!canPlaceObject(building, state.units, state.objects)) return
       if (!Number.isInteger(building.size) || building.size < 1 || building.size > 4) return
@@ -320,7 +330,7 @@ export default {
       const object = { ...building, id: state.nextObjectId++, group: state.playerGroup, maxHealth: health, health }
       state.objects.push(building.kind === 'warehouse'
         ? { ...object, kind: 'warehouse', stock: emptyStock() }
-        : { ...object, kind: 'building' })
+        : { ...object, kind: building.kind ?? 'building' })
       planMoves(state, state.events.map(({ unitId, x, y }) => ({ unitId, x, y })))
     },
     nextFrame: (state: GameState, delta: number) => {

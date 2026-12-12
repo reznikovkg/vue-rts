@@ -1,6 +1,6 @@
 import type { Building, MapObject } from './occupancy'
 import type { UnitRole } from './Unit'
-import { emptyStock, resourceNames, resourceTypes, type ResourceStock } from './resources'
+import { emptyStock, resourceNames, resourceTypes, type ResourceStock, type ResourceType } from './resources'
 
 type Cost = Partial<ResourceStock>
 export const unitCosts: Record<UnitRole, Cost> = {
@@ -15,6 +15,16 @@ export const describeCost = (cost: Cost) => resourceTypes.filter(type => cost[ty
   .map(type => resourceNames[type] + ' ' + cost[type]).join(', ')
 
 export const startingStock = (): ResourceStock => ({ forest: 16, stone: 12, ore: 8, gold: 8 })
+
+export type Exchange = { from: ResourceType; to: ResourceType; amount: number }
+export const MARKET_FEE_PERCENT = 10
+
+export const exchangeQuote = ({ from, to, amount }: Exchange) => {
+  if (!resourceTypes.includes(from) || !resourceTypes.includes(to) || from === to) return null
+  if (!Number.isSafeInteger(amount) || amount < 2) return null
+  const fee = Math.ceil(amount * MARKET_FEE_PERCENT / 100)
+  return { fee, received: amount - fee }
+}
 
 export const groupStores = (reserve: ResourceStock, objects: MapObject[], group: number) =>
   [reserve, ...objects.flatMap(object => object.kind === 'warehouse' && object.group === group ? [object.stock] : [])]

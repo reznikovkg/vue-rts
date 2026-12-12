@@ -48,9 +48,10 @@
         >
           Здание {{ size }}×{{ size }} · {{ describeCost(buildingCost(size)) }}
         </button>
-        <button type="button" :class="{ active: buildSize && buildKind === 'warehouse' }"
-                :disabled="!canAfford(stock, buildingCost(2, 'warehouse'))" @click="emit('build', 2, 'warehouse')">
-          Склад 2×2 · {{ describeCost(buildingCost(2, 'warehouse')) }}
+        <button v-for="kind in specialBuildings" :key="kind" type="button"
+                :class="{ active: buildSize && buildKind === kind }"
+                :disabled="!canAfford(stock, buildingCost(2, kind))" @click="emit('build', 2, kind)">
+          {{ buildingNames[kind] }} 2×2 · {{ describeCost(buildingCost(2, kind)) }}
         </button>
         <button v-if="buildSize" type="button" @click="emit('cancel-build')">Отмена</button>
       </div>
@@ -66,7 +67,7 @@
       </dl>
     </section>
     <section v-if="building">
-      <h2>{{ building.kind === 'warehouse' ? 'Склад' : 'Здание' }} {{ building.size }}×{{ building.size }}</h2>
+      <h2>{{ buildingNames[building.kind] }} {{ building.size }}×{{ building.size }}</h2>
       <p>{{ groupName(building.group) }} · здоровье: {{ building.health }}/{{ building.maxHealth }}</p>
       <div v-if="building.kind === 'building'" class="buttons">
         <button v-for="(label, role) in roleNames" :key="role" type="button"
@@ -113,7 +114,7 @@
 
 <script setup lang="ts">
 import { buildingCost, unitCosts, describeCost, canAfford } from '@/game/economy'
-import type { Building } from '@/game/occupancy'
+import { buildingNames, type Building } from '@/game/occupancy'
 import { roleNames, type Unit, type UnitRole } from '@/game/Unit'
 import { computed, ref, watch } from 'vue'
 import { groupColor, groupName } from '@/game/groups'
@@ -152,6 +153,7 @@ const cargoContents = computed(() => {
 })
 
 const buildingSizes = [1, 2, 3, 4]
+const specialBuildings = ['warehouse', 'market'] as const
 </script>
 
 <style scoped lang="scss">

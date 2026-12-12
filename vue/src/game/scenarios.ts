@@ -61,6 +61,7 @@ const presets: Scenario[] = [
       { x: 520, y: 360, size: 2, group: 3 },
       { x: -720, y: -240, size: 2, group: 4 },
       { x: 240, y: -80, size: 2, group: 1, kind: 'warehouse' },
+      { x: -240, y: 0, size: 2, group: 1, kind: 'market' },
       { x: -180, y: -260, size: 1, kind: 'resource', resource: 'forest', remaining: 15 },
       { x: -20, y: -300, size: 1, kind: 'resource', resource: 'stone', remaining: 25 },
       { x: 140, y: -260, size: 1, kind: 'resource', resource: 'ore', remaining: 20 },
@@ -150,7 +151,7 @@ export const createScenario = (scenario: Scenario) => {
     }
     return setup.kind === 'warehouse'
       ? { ...building, kind: 'warehouse', stock: emptyStock() }
-      : { ...building, kind: 'building' }
+      : { ...building, kind: setup.kind ?? 'building' }
   })
   return { units, objects }
 }
