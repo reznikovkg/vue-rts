@@ -4,12 +4,14 @@ import { canOccupy, distanceToObject, objectHalf, UNIT_RADIUS, type Building, ty
 import { findPath } from './pathfinding'
 import { emptyStock, GATHER_INTERVAL, resourceTypes, stockAmount, WORKER_CAPACITY, type GatherEvent } from './resources'
 import { getTerrain } from './terrain'
+import { statsOf, type Stats } from './stats'
 
 type GatheringState = {
   units: Unit[]
   objects: MapObject[]
   events: MoveEvent[]
   gathering: GatherEvent[]
+  stats: Stats
 }
 
 const WORK_RANGE = UNIT_RADIUS + 14
@@ -116,6 +118,7 @@ export const updateGathering = (state: GatheringState, delta: number) => {
       const currentCargo = unit.cargo ??= emptyStock()
       currentCargo[source.resource]++
       load++
+      statsOf(state.stats, unit.group).gathered[source.resource]++
       source.remaining--
     }
     if (!source.remaining) state.objects = state.objects.filter(object => object.id !== source.id)
