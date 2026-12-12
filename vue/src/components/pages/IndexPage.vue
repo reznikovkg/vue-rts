@@ -47,13 +47,14 @@
       />
       <template #overlay>
         <DiplomacyHud />
-        <div v-if="winners !== null" class="map-message game-over" @mousedown.stop @click.stop>
+        <div v-if="winners !== null" class="map-message game-over" @mousedown.stop @click.stop @wheel.stop>
           <strong>Игра окончена</strong>
           <span v-if="winners.length">
             {{ winners.length > 1 ? 'Победил союз:' : 'Победила нация' }}
             {{ winners.map(groupName).join(', ') }}{{ winners.includes(playerGroup) ? ' — это вы!' : '' }}
           </span>
           <span v-else>Ничья: на карте никого не осталось</span>
+          <GameStats />
           <button type="button" @click="loadScenario()">Сыграть ещё раз</button>
         </div>
         <div v-else-if="paused" class="map-message">Пауза</div>
@@ -101,6 +102,7 @@ import { world, gridSize, worldToScreen, screenToWorld } from '@/game/map'
 import { groupColor, groupName } from '@/game/groups'
 import { isEnemy } from '@/game/diplomacy'
 import DiplomacyHud from '@/components/pages/DiplomacyHud.vue'
+import GameStats from '@/components/pages/GameStats.vue'
 import DiplomacyPanel from '@/components/pages/DiplomacyPanel.vue'
 import { groupStores, totalStock, canAfford, buildingCost } from '@/game/economy'
 import { type GatherEvent } from '@/game/resources'
@@ -345,6 +347,11 @@ const onCommand = (x: number, y: number, queue: boolean) => {
     align-items: center;
     font-size: 18px;
     pointer-events: auto;
+    width: max-content;
+    max-width: 95%;
+    max-height: 95%;
+    overflow: auto;
+    z-index: 1;
 
     strong {
       font-size: 24px;

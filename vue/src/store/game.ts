@@ -19,6 +19,7 @@ import { updateGathering } from '@/game/gathering'
 import { emptyStock, type GatherEvent } from '@/game/resources'
 import { aliveGroups, decideAlliance, isAllied, isEnemy, pairKey } from '@/game/diplomacy'
 import { groupName } from '@/game/groups'
+import { newStats, statsOf, type Stats } from '@/game/stats'
 
 type GameState = {
   reserves: Record<number, ResourceStock>
@@ -36,6 +37,7 @@ type GameState = {
   winners: number[] | null
   alliances: string[]
   diplomacyReply: string
+  stats: Stats
   selectedObjectId: number | null
   nextObjectId: number
   nextUnitId: number
@@ -155,6 +157,7 @@ const scenarioState = (scenario: Scenario) => {
     winners: null,
     alliances: [] as string[],
     diplomacyReply: '',
+    stats: Object.fromEntries(aliveGroups({ units, objects }).map(group => [group, newStats()])) as Stats,
     selectedObjectId: null,
     nextObjectId: objects.length + 1,
     nextUnitId: units.length + 1,
@@ -190,6 +193,8 @@ const updateAttacks = (state: GameState, delta: number) => {
       attack.cooldown -= delta
       if (attack.cooldown <= 0) {
         place.health = Math.max(0, place.health - unit.power)
+        // only last hit counts
+        if (place.health === 0) statsOf(state.stats, unit.group)[attack.target.kind === 'unit' ? 'units' : 'buildings']++
         attack.cooldown += 1 / unit.attackSpeed
       }
       return true
