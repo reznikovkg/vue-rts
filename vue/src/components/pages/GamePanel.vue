@@ -19,8 +19,7 @@
         <div>
           <small>{{ groupName(owner) }} · {{ building.size }}×{{ building.size }}</small>
           <h2>{{ buildingNames[building.kind] }}</h2>
-          <progress :value="building.health" :max="building.maxHealth" aria-label="Здоровье" />
-          <span>{{ building.health }} / {{ building.maxHealth }}</span>
+          <HealthBar :health="building.health" :max="building.maxHealth" />
         </div>
       </div>
       <div v-if="activeBuilding === 'building'" class="section">
@@ -36,7 +35,7 @@
       </div>
       <div v-else-if="building.kind === 'warehouse'" class="section">
         <h3>На складе</h3>
-        <ResourceStrip :stock="building.stock" />
+        <ResourceStrip class="inventory" :stock="building.stock" />
       </div>
       <MarketExchange v-else-if="activeBuilding === 'market'" :key="building.id" :stock="stock" @exchange="store.commit('game/exchange', $event)" />
     </template>
@@ -47,8 +46,7 @@
         <div>
           <small>{{ groupName(owner) }} · {{ single.terrain === 'water' ? 'Вода' : 'Суша' }}</small>
           <h2>{{ labels[unitKind(single)] }} <small>#{{ single.id }}</small></h2>
-          <progress :value="single.health" :max="single.maxHealth" aria-label="Здоровье" />
-          <span>{{ single.health }} / {{ single.maxHealth }}</span>
+          <HealthBar :health="single.health" :max="single.maxHealth" />
         </div>
       </div>
       <div v-if="single" class="section stats">
@@ -142,6 +140,7 @@ import { groupColor, groupName } from '@/game/groups'
 import { isAllied, nationStrength } from '@/game/diplomacy'
 import { stockAmount, WORKER_CAPACITY, type ResourceStock } from '@/game/resources'
 import HudIcon from './HudIcon.vue'
+import HealthBar from './HealthBar.vue'
 import HudModel from './HudModel.vue'
 import NationCrest from './NationCrest.vue'
 import ResourceStrip from './ResourceStrip.vue'
@@ -203,10 +202,11 @@ const actions = computed(() => {
 
 <style scoped lang="scss">
 .tray {
+  container-type: inline-size;
   position: absolute;
   bottom: var(--gutter);
   left: var(--edge);
-  right: var(--edge);
+  right: calc(var(--build-size) + 2 * var(--gutter));
   height: var(--tray);
   display: flex;
   align-items: center;
@@ -226,13 +226,6 @@ const actions = computed(() => {
   .crest { height: 84px; width: 72px; }
   .portrait { height: 92px; width: 92px; }
   small { white-space: nowrap; }
-  progress {
-    display: block;
-    margin: 7px 0 3px;
-    width: 100px;
-    height: 7px;
-    accent-color: #9dc979;
-  }
 }
 .overview h2 { margin: 2px 0 5px; font-size: 26px; }
 .section {
@@ -274,6 +267,15 @@ const actions = computed(() => {
   button { padding: 10px; color: var(--gold); }
   .danger { color: #e3927c; border-color: #8d5b50; }
 }
+@container (max-width: 720px) {
+  .trading .identity .portrait { display: none; }
+  .tray .inventory {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    font-size: 12px;
+    :deep(li:nth-child(odd)) { border-left: none; }
+  }
+}
 @media (max-width: 1200px) {
   .tray { padding: 9px 16px; gap: 10px; }
   .identity { gap: 6px; }
@@ -285,7 +287,6 @@ const actions = computed(() => {
 @media (max-width: 1050px), (max-height: 550px) {
   .tray { left: var(--gutter); }
   .identity.overview .crest { display: none; }
-  .trading .portrait { display: none; }
 }
 @media (min-width: 761px) and (max-width: 835px) {
   .tray .identity .portrait { display: none; }
@@ -301,7 +302,8 @@ const actions = computed(() => {
     .identity { gap: 6px; justify-content: center; }
     .identity > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
     .identity h2 { order: -1; }
-    .identity progress, .portrait, .identity small, h3 { display: none; }
+    .portrait, .identity small, h3 { display: none; }
+    .health { margin: 0; width: 96px; }
   }
   .overview { display: none; }
   .section { gap: 4px; }

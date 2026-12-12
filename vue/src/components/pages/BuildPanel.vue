@@ -54,8 +54,8 @@ const choose = (plan: ReturnType<typeof makePlan>) => {
 .construction, .toggle { position: absolute; bottom: var(--gutter); right: var(--gutter); }
 .toggle { display: none; }
 .construction {
-  width: var(--dock);
-  height: var(--dock);
+  width: var(--build-size);
+  height: var(--build-size);
   padding: 12px;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);

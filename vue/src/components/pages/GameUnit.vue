@@ -42,8 +42,9 @@
         :color="groupColor(unit.group)"
     />
     <g v-if="showHealth" pointer-events="none">
-      <rect x="-12" y="-41" width="24" height="4" fill="#303b31" />
-      <rect x="-12" y="-41" :width="24 * unit.health / unit.maxHealth" height="4" :fill="groupColor(unit.group)" />
+      <rect x="-14" y="-42" width="28" height="6" rx="2" fill="#1e2426" />
+      <rect x="-13" y="-41" :width="26 * unit.health / unit.maxHealth" height="4" rx="1" :fill="groupColor(unit.group)" />
+      <rect x="-13" y="-41" width="26" height="4" rx="1" fill="url(#hp-gloss)" />
     </g>
     <g v-if="gatherElapsed != null" class="gather-progress" pointer-events="none"
         role="progressbar" aria-label="Добыча одной единицы"
@@ -70,7 +71,7 @@ const emit = defineEmits<{ select: [additive: boolean]; target: [queue: boolean]
 const unitScreen = computed(() => worldToScreen(props.unit.x, props.unit.y))
 const gatherProgress = computed(() => Math.min(1, (props.gatherElapsed ?? 0) / GATHER_INTERVAL))
 const showHealth = computed(() => props.unit.selected || (props.health && props.unit.health < props.unit.maxHealth))
-const gatherBarY = computed(() => showHealth.value ? -47 : -41)
+const gatherBarY = computed(() => showHealth.value ? -48 : -41)
 const model = computed(() => {
   if (props.unit.terrain === 'water') return 'boat'
   if (props.unit.role === 'worker') return props.unit.cargo ? 'worker-loaded' : 'worker'

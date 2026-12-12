@@ -5,6 +5,7 @@
   --rule: #a68c5659;
   --gutter: clamp(10px, 1.25vw, 22px);
   --dock: clamp(196px, min(27dvh, 18vw), 248px);
+  --build-size: calc(var(--dock) + clamp(14px, 1.6vw, 26px));
   --edge: calc(var(--dock) + var(--gutter) * 2);
   --lift: calc(var(--dock) * .64);
   --title: Georgia, 'Times New Roman', serif;
@@ -112,9 +113,6 @@
   .shortcut.frame { border-color: #d5b374; }
   .shortcut:hover:not(:disabled) { filter: brightness(1.25); }
   * { scrollbar-color: #937950 #1d232a; scrollbar-width: thin; }
-}
-@media (max-width: 1050px) {
-  .rts { --edge: calc(var(--gutter) * 2 + 196px); }
 }
 @media (max-width: 760px), (max-height: 550px) {
   .rts { --lift: 80px; --dock: 205px; --gutter: 9px; font-size: 13px; }

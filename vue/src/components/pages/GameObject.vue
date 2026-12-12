@@ -26,8 +26,9 @@
     />
     <g v-if="health || selected" pointer-events="none" :transform="`translate(${center.x - 30} ${labelY - 5})`">
       <title>{{ object.health }}/{{ object.maxHealth }} HP</title>
-      <rect width="60" height="6" rx="2" fill="#1e2426" />
-      <rect x="1" y="1" :width="58 * object.health / object.maxHealth" height="4" rx="1" :fill="groupColor(object.group)" />
+      <rect width="60" height="7" rx="2" fill="#1e2426" />
+      <rect x="1" y="1" :width="58 * object.health / object.maxHealth" height="5" rx="1" :fill="groupColor(object.group)" />
+      <rect x="1" y="1" width="58" height="5" rx="1" fill="url(#hp-gloss)" />
     </g>
     <g v-if="object.kind === 'warehouse'" class="warehouse-stock" pointer-events="none"
         :transform="`translate(${center.x - stockWidth / 2} ${labelY + 4})`">

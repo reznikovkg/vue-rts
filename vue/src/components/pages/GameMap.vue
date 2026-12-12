@@ -28,6 +28,12 @@
       </desc>
 
       <defs>
+        <linearGradient id="hp-gloss" x2="0" y2="1">
+          <stop stop-color="#fff" stop-opacity=".5" />
+          <stop offset=".48" stop-color="#fff" stop-opacity="0" />
+          <stop offset=".52" stop-opacity=".12" />
+          <stop offset="1" stop-opacity=".32" />
+        </linearGradient>
         <linearGradient id="meadow" x2="0.5" y2="1">
           <stop stop-color="#476f4e" /><stop offset=".46" stop-color="#799354" /><stop offset="1" stop-color="#52794c" />
         </linearGradient>

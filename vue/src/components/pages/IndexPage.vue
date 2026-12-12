@@ -429,8 +429,8 @@ const onCommand = (x: number, y: number, queue: boolean) => {
     top: var(--gutter);
     left: 50%;
     transform: translateX(-50%);
-    padding: 7px 12px;
-    font-size: 18px;
+    padding: 6px 10px;
+    font-size: 16px;
   }
   .controls { position: absolute; top: var(--gutter); right: var(--gutter); display: flex; gap: 10px; }
   .pause {
@@ -448,7 +448,7 @@ const onCommand = (x: number, y: number, queue: boolean) => {
   .dialog-actions { margin-top: 22px; display: flex; justify-content: center; gap: 12px; }
 }
 @media (max-width: 950px) {
-  .rts .stock { left: 57%; padding: 6px; font-size: 15px; }
+  .rts .stock { left: 57%; padding: 5px 6px; font-size: 14px; }
 }
 @media (max-width: 760px), (max-height: 550px) {
   .rts { --tray: clamp(130px, 22dvh, 165px); }
