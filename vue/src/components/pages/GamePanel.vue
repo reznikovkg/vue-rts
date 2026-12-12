@@ -21,7 +21,7 @@
       </div>
     </section>
     <section>
-      <h2>Группа игрока</h2>
+      <h2>Нация игрока</h2>
       <div class="buttons">
         <button
             v-for="group in groups"
@@ -31,7 +31,7 @@
             @click="emit('player-group', group)"
         >
           <span class="swatch" :style="{ background: groupColor(group) }" />
-          Группа {{ group }}
+          {{ groupName(group) }}
         </button>
       </div>
     </section>
@@ -57,7 +57,7 @@
       <p v-if="buildSize">ЛКМ по карте — поставить здание, ПКМ — отмена.</p>
     </section>
     <section>
-      <h2>Запасы группы {{ playerGroup }}</h2>
+      <h2>Запасы: {{ groupName(playerGroup) }}</h2>
       <dl>
         <template v-for="(label, type) in resourceNames" :key="type">
           <dt>{{ label }}</dt>
@@ -67,7 +67,7 @@
     </section>
     <section v-if="building">
       <h2>{{ building.kind === 'warehouse' ? 'Склад' : 'Здание' }} {{ building.size }}×{{ building.size }}</h2>
-      <p>Группа {{ building.group }} · здоровье: {{ building.health }}/{{ building.maxHealth }}</p>
+      <p>{{ groupName(building.group) }} · здоровье: {{ building.health }}/{{ building.maxHealth }}</p>
       <div v-if="building.kind === 'building'" class="buttons">
         <button v-for="(label, role) in roleNames" :key="role" type="button"
                 :disabled="building.group !== playerGroup || !canAfford(stock, unitCosts[role])"
@@ -80,8 +80,8 @@
       <h2 v-if="units.length === 1">{{ roleNames[units[0].role] }} #{{ units[0].id }}</h2>
       <h2 v-else>Выбрано персонажей: {{ units.length }}</h2>
       <dl v-if="units.length === 1">
-        <dt>Группа</dt>
-        <dd>{{ units[0].group }}</dd>
+        <dt>Нация</dt>
+        <dd>{{ groupName(units[0].group) }}</dd>
         <dt>Здоровье</dt>
         <dd>{{ units[0].health }}/{{ units[0].maxHealth }}</dd>
         <dt>Сила</dt>
@@ -116,7 +116,7 @@ import { buildingCost, unitCosts, describeCost, canAfford } from '@/game/economy
 import type { Building } from '@/game/occupancy'
 import { roleNames, type Unit, type UnitRole } from '@/game/Unit'
 import { computed, ref, watch } from 'vue'
-import { groupColor } from '@/game/groups'
+import { groupColor, groupName } from '@/game/groups'
 import { scenarios } from '@/game/scenarios'
 import { resourceNames, resourceTypes, stockAmount, WORKER_CAPACITY, type ResourceStock } from '@/game/resources'
 

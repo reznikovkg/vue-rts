@@ -46,12 +46,12 @@
           pointer-events="none"
       />
       <template #overlay>
-        <div v-if="winner !== null" class="map-message game-over" @mousedown.stop @click.stop>
+        <DiplomacyHud />
+        <div v-if="winners !== null" class="map-message game-over" @mousedown.stop @click.stop>
           <strong>Игра окончена</strong>
-          <span v-if="winner">
-            Победила
-            <span class="swatch" :style="{ background: groupColor(winner) }" />
-            группа {{ winner }}{{ winner === playerGroup ? ' — это вы!' : '' }}
+          <span v-if="winners.length">
+            {{ winners.length > 1 ? 'Победил союз:' : 'Победила нация' }}
+            {{ winners.map(groupName).join(', ') }}{{ winners.includes(playerGroup) ? ' — это вы!' : '' }}
           </span>
           <span v-else>Ничья: на карте никого не осталось</span>
           <button type="button" @click="loadScenario()">Сыграть ещё раз</button>
@@ -69,7 +69,7 @@
         :player-group="playerGroup"
         :paused="paused"
         :scenario-index="scenarioIndex"
-        :game-over="winner !== null"
+        :game-over="winners !== null"
         :stock="stock"
         @build="startBuilding"
         @cancel-build="buildSize = null"
@@ -79,6 +79,8 @@
         @pause="setPaused"
         @scenario="loadScenario"
     />
+
+    <DiplomacyPanel />
 
     <RouterLink :to="{ name: $routes.EXAMPLE }">Пример Vuex</RouterLink>
   </main>
@@ -96,7 +98,10 @@ import GameResource from '@/components/pages/GameResource.vue'
 import type { Unit, UnitRole, MoveEvent, AttackEvent, AttackTarget } from '@/game/Unit'
 import { UNIT_RADIUS, canPlaceObject, objectCorners, snapObject, type Building, type MapObject } from '@/game/occupancy'
 import { world, gridSize, worldToScreen, screenToWorld } from '@/game/map'
-import { groupColor } from '@/game/groups'
+import { groupColor, groupName } from '@/game/groups'
+import { isEnemy } from '@/game/diplomacy'
+import DiplomacyHud from '@/components/pages/DiplomacyHud.vue'
+import DiplomacyPanel from '@/components/pages/DiplomacyPanel.vue'
 import { groupStores, totalStock, canAfford, buildingCost } from '@/game/economy'
 import { type GatherEvent } from '@/game/resources'
 
@@ -113,7 +118,7 @@ const attacks = computed(() => store.state.game.attacks as AttackEvent[])
 const gathering = computed(() => store.state.game.gathering as GatherEvent[])
 const busyIds = () => new Set([...events.value, ...attacks.value, ...gathering.value].map(event => event.unitId))
 const paused = computed(() => store.state.game.paused as boolean)
-const winner = computed(() => store.state.game.winner as number | null)
+const winners = computed(() => store.state.game.winners as number[] | null)
 const playerGroup = computed(() => store.state.game.playerGroup as number)
 const stock = computed(() => totalStock(groupStores(store.state.game.reserves[playerGroup.value], objects.value, playerGroup.value)))
 const groups = computed(() => [...new Set([
@@ -128,7 +133,7 @@ const selectedObject = computed(() => objects.value.find((object): object is Bui
 const nextFrame = (delta: number) => {
   const activeBefore = busyIds()
   store.commit('game/nextFrame', delta)
-  if (winner.value !== null) return
+  if (winners.value !== null) return
   const activeAfter = busyIds()
   activeBefore.forEach(id => {
     if (activeAfter.has(id)) return
@@ -160,7 +165,7 @@ const loadScenario = (index?: number) => {
 const onKeyDown = (event: KeyboardEvent) => {
   if (event.code !== 'KeyP' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
   if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return
-  if (winner.value !== null) return
+  if (winners.value !== null) return
   setPaused(!paused.value)
 }
 
@@ -231,8 +236,8 @@ const attack = (target: AttackTarget, queue: boolean) => {
     ? units.value.find(unit => unit.id === target.id)
     : objects.value.find(object => object.id === target.id)
   if (!place || ('kind' in place && place.kind === 'resource')) return
-  if (place.group === playerGroup.value) {
-    if ('kind' in place && place.kind === 'warehouse' && !queue
+  if (!isEnemy(store.state.game.alliances, playerGroup.value, place.group)) {
+    if ('kind' in place && place.kind === 'warehouse' && !queue && place.group === playerGroup.value
         && selectedUnits.value.some(unit => unit.role === 'worker' && unit.cargo)) {
       gather(place.id)
     } else {

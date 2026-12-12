@@ -36,7 +36,7 @@
               </select>
             </label>
             <label v-if="brush in roleNames || ['building','warehouse','boat'].includes(brush)">Владелец
-              <select v-model.number="owner"><option v-for="(_, i) in draft.sides" :key="i" :value="i + 1">Группа {{ i + 1 }}</option></select>
+              <select v-model.number="owner"><option v-for="(_, i) in draft.sides" :key="i" :value="i + 1">{{ groupName(i + 1) }}</option></select>
             </label>
             <label v-if="brush === 'building' || brush === 'warehouse'">Сторона здания
               <select v-model.number="span"><option v-for="n in 4" :key="n" :value="n">{{ n }}</option></select>
@@ -47,18 +47,18 @@
             <p v-else>Нажмите клетку для размещения.</p>
           </fieldset>
           <fieldset>
-            <legend>Группы и начальные запасы</legend>
+            <legend>Нации и начальные запасы</legend>
             <label>Играть за
-              <select v-model.number="draft.player"><option v-for="(_, i) in draft.sides" :key="i" :value="i + 1">Группа {{ i + 1 }}</option></select>
+              <select v-model.number="draft.player"><option v-for="(_, i) in draft.sides" :key="i" :value="i + 1">{{ groupName(i + 1) }}</option></select>
             </label>
             <details v-for="(side, i) in draft.sides" :key="i" :open="i === 0">
-              <summary :style="{ color: groupColor(i + 1) }">Группа {{ i + 1 }} · {{ i + 1 === draft.player ? 'свои' : 'враги' }}</summary>
+              <summary :style="{ color: groupColor(i + 1) }">{{ groupName(i + 1) }} · {{ i + 1 === draft.player ? 'свои' : 'враги' }}</summary>
               <label><input v-model="side.aggressive" type="checkbox"> Автоатака</label>
               <label v-for="(name, key) in resourceNames" :key="key">{{ name }}
                 <input v-model.number="side.stock[key]" type="number" min="0">
               </label>
             </details>
-            <button @click="draft.sides.push({ stock: startingStock(), aggressive: true })">Добавить группу</button>
+            <button @click="draft.sides.push({ stock: startingStock(), aggressive: true })">Добавить нацию</button>
           </fieldset>
         </aside>
         <div class="scroll"><div class="grid" :class="{ drawing: terrainBrush }"
@@ -94,7 +94,7 @@
 import { computed, ref } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useStore } from 'vuex'
-import { groupColor } from '@/game/groups'
+import { groupColor, groupName } from '@/game/groups'
 import { resourceNames } from '@/game/resources'
 import { startingStock } from '@/game/economy'
 import { roleNames } from '@/game/Unit'
@@ -202,7 +202,7 @@ function occupantColor(cell: number) {
 function cellLabel(cell: number) {
   const d = draft.value!
   const p = occupants.value[cell]
-  const detail = p ? pieces[p.kind] + (p.kind in resourceNames ? ' · ' + p.amount : ' · группа ' + p.group) : ''
+  const detail = p ? pieces[p.kind] + (p.kind in resourceNames ? ' · ' + p.amount : ' · ' + groupName(p.group)) : ''
   return [cell % d.size + 1, Math.floor(cell / d.size) + 1].join(', ') + ' · ' + (d.water[cell] ? 'Вода' : 'Суша') + ' ' + detail
 }
 function placementAt(cell: number, kind: Piece) {
