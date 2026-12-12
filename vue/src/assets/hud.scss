@@ -19,6 +19,13 @@
   background: #202b2a;
   user-select: none;
 
+  &, [data-cursor="pointer"] { cursor: url('./cursors/pointer.svg') 1 1, default; }
+  [data-cursor="boot"] { cursor: url('./cursors/boot.svg') 1 1, pointer; }
+  [data-cursor="sword"] { cursor: url('./cursors/sword.svg') 1 1, crosshair; }
+  [data-cursor="bow"] { cursor: url('./cursors/bow.svg') 1 1, crosshair; }
+  [data-cursor="pickaxe"] { cursor: url('./cursors/pickaxe.svg') 1 1, pointer; }
+  [data-cursor="build"] { cursor: crosshair; }
+
   h1, h2, h3 { font-family: var(--title); font-weight: bold; color: var(--gold); }
   h2 { font-size: 19px; }
   strong, b { font-weight: bold; }

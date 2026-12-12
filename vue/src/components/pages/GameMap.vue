@@ -1,6 +1,7 @@
 <template>
   <div
       class="field-viewport"
+      :data-cursor="cursor"
       ref="viewport"
       @mouseleave="emit('pointer-leave')"
       @mousemove="onPointerMove"
@@ -94,7 +95,7 @@ import {
 } from '@/game/map'
 import { waterOutlines } from '@/game/terrain'
 
-const props = defineProps<{ grid: boolean; axes: boolean; speed: number; locked: boolean }>()
+const props = defineProps<{ cursor: string; grid: boolean; axes: boolean; speed: number; locked: boolean }>()
 const grass = [
   [15, 47, .9], [28, 54, .52], [82, 176, 1.1], [136, 166, .55], [116, 22, .58],
   [194, 80, .9], [259, 203, .8], [275, 198, .46], [310, 48, 1], [346, 144, .72],

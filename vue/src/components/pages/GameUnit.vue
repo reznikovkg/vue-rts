@@ -89,8 +89,6 @@ const queueLine = computed(() => [targetScreen.value, ...queuePoints.value]
 
 <style scoped lang="scss">
 .unit {
-  cursor: pointer;
-
   &:focus:not(:focus-visible) {
     outline: none;
   }

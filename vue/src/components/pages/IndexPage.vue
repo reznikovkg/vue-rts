@@ -1,7 +1,8 @@
 <template>
-  <main class="rts" :class="{ targeting: mode || buildSize }" aria-label="Игровое поле">
+  <main class="rts" aria-label="Игровое поле">
     <GameMap
         :key="round"
+        :cursor="fieldCursor"
         :grid="grid || !!buildSize"
         :axes="axes"
         :speed="speed"
@@ -13,7 +14,7 @@
         @select-area="selectArea"
         @command="onCommand"
     >
-      <template v-for="entity in visibleEntities" :key="`${entity.kind}-${entity.item.id}`">
+      <g v-for="entity in visibleEntities" :key="`${entity.kind}-${entity.item.id}`" :data-cursor="targetCursor(entity.item)">
         <GameObject
             v-if="entity.kind === 'object' && entity.item.kind !== 'resource'"
             :object="entity.item"
@@ -38,7 +39,7 @@
             @select="additive => selectUnit(entity.item.id, additive)"
             @target="queue => attack({ kind: 'unit', id: entity.item.id }, queue)"
         />
-      </template>
+      </g>
       <polygon
           v-if="ghost"
           :points="ghostPoints"
@@ -230,6 +231,24 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 
 const buildSize = ref<number | null>(null)
 const buildKind = ref<Building['kind']>('building')
+const attackCursor = computed(() => {
+  if (selectedUnits.value.some(unit => unit.role === 'fighter')) return 'sword'
+  if (selectedUnits.value.some(unit => unit.role === 'archer')) return 'bow'
+  return 'pointer'
+})
+const canGather = computed(() => selectedUnits.value.some(unit => unit.role === 'worker'))
+const fieldCursor = computed(() => {
+  if (buildSize.value) return 'build'
+  if (mode.value === 'attack') return attackCursor.value
+  if (mode.value === 'gather') return 'pickaxe'
+  return selectedUnits.value.length ? 'boot' : 'pointer'
+})
+const targetCursor = (item: Unit | MapObject) => {
+  if (mode.value || buildSize.value) return
+  if (!('group' in item)) return canGather.value ? 'pickaxe' : 'pointer'
+  return isEnemy(store.state.game.alliances, playerGroup.value, item.group) ? attackCursor.value : 'pointer'
+}
+
 const startBuilding = (size: number, kind: Building['kind']) => {
   mode.value = null
   pointer.value = null
@@ -423,7 +442,6 @@ const onCommand = (x: number, y: number, queue: boolean) => {
     pointer-events: none;
     background: radial-gradient(ellipse at 50% 45%, transparent 42%, #142e2329 75%, #11212077);
   }
-  &.targeting :deep(.game-world *) { cursor: crosshair; }
   .stock {
     position: absolute;
     top: var(--gutter);

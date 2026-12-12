@@ -36,7 +36,6 @@ const points = computed(() => objectCorners(props.node).map(point => `${point.x}
 
 <style scoped lang="scss">
 .resource {
-  cursor: pointer;
   &:focus:not(:focus-visible) { outline: none; }
 }
 </style>

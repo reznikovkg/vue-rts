@@ -75,8 +75,6 @@ const stockWidth = computed(() => slotWidth.value * resourceTypes.length)
 
 <style scoped lang="scss">
 .building {
-  cursor: pointer;
-
   .warehouse-stock use {
     filter: brightness(1.35);
   }
