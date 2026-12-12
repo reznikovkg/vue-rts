@@ -1,6 +1,7 @@
 <template>
   <div
       class="field-viewport"
+      ref="viewport"
       @mouseleave="emit('pointer-leave')"
       @mousemove="onPointerMove"
       @mousedown="onMouseDown"
@@ -67,10 +68,13 @@
     </svg>
     <div v-if="isSelecting" class="selection-box" :style="selectionStyle" />
   </div>
+  <MiniMap :x="cameraX" :y="cameraY" :width="width / zoom" :height="height / zoom"
+           @pan="pan" @reset="reset" />
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import MiniMap from './MiniMap.vue'
 import {
   activeMap,
   world,
@@ -129,9 +133,24 @@ const onContextMenu = (event: MouseEvent) => {
 
 const cameraX = ref(0)
 const cameraY = ref(0)
+const viewport = ref<HTMLElement>()
+const width = ref(0)
+const height = ref(0)
+const observer = new ResizeObserver(([entry]) => {
+  width.value = entry.contentRect.width
+  height.value = entry.contentRect.height
+})
 // Leave room for the bottom panel and the resource bar on small screens.
 const initialZoom = () => Math.max(0.7, Math.min(1.35, window.innerWidth / 1360, (window.innerHeight - 290) / 450))
 const zoom = ref(initialZoom())
+const pan = (x: number, y: number) => {
+  cameraX.value = x
+  cameraY.value = y
+}
+const reset = () => {
+  pan(0, 0)
+  zoom.value = initialZoom()
+}
 const svgRef = ref<SVGSVGElement | null>(null)
 
 const onWheel = (event: WheelEvent) => {
@@ -252,6 +271,7 @@ const updateFrame = (time: number) => {
 }
 
 onMounted(() => {
+  if (viewport.value) observer.observe(viewport.value)
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)
   window.addEventListener('blur', clearKeys)
@@ -262,6 +282,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  observer.disconnect()
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('keyup', onKeyUp)
   window.removeEventListener('blur', clearKeys)

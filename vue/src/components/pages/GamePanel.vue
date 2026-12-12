@@ -192,7 +192,7 @@ const actions = computed(() => {
 .tray {
   position: absolute;
   bottom: var(--gutter);
-  left: var(--gutter);
+  left: var(--edge);
   right: var(--edge);
   height: var(--tray);
   display: flex;
@@ -262,6 +262,7 @@ const actions = computed(() => {
   .tray .orders button { padding: 7px; }
 }
 @media (max-width: 1050px), (max-height: 550px) {
+  .tray { left: var(--gutter); }
   .identity.overview .crest { display: none; }
   .trading .portrait { display: none; }
 }
