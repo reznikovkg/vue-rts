@@ -1,10 +1,12 @@
 import type { Scenario } from './scenarios'
 import { gridSize } from './map'
 import { startingStock } from './economy'
+import { buildingNames } from './occupancy'
 import { resourceNames, resourceTypes, type ResourceStock } from './resources'
 import { roleNames } from './Unit'
 
-export const pieces = { ...roleNames, boat: 'Лодка', building: 'Здание', warehouse: 'Склад', ...resourceNames }
+export const pieces = { ...roleNames, boat: 'Лодка', ...buildingNames, ...resourceNames }
+export const isBuildingKind = (kind: string): kind is keyof typeof buildingNames => kind in buildingNames
 export type Piece = keyof typeof pieces
 export type Placement = { cell: number; kind: Piece; group: number; size: number; amount: number }
 export type Draft = {
@@ -34,7 +36,7 @@ export const toScenario = (d: Draft): Scenario => {
   for (const p of d.placements) {
     const x = (p.cell % d.size + (p.size - d.size) / 2) * gridSize
     const y = (Math.floor(p.cell / d.size) + (p.size - d.size) / 2) * gridSize
-    if (p.kind === 'building' || p.kind === 'warehouse') {
+    if (isBuildingKind(p.kind)) {
       scenario.objects.push({ x, y, kind: p.kind, group: p.group, size: p.size })
     } else if (p.kind === 'fighter' || p.kind === 'archer' || p.kind === 'worker' || p.kind === 'boat') {
       scenario.units.push({ x, y, group: p.group, role: p.kind === 'boat' ? 'fighter' : p.kind,

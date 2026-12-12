@@ -35,10 +35,10 @@
                 <option value="erase">Убрать объект или персонажа</option>
               </select>
             </label>
-            <label v-if="brush in roleNames || ['building','warehouse','boat'].includes(brush)">Владелец
+            <label v-if="brush in roleNames || brush === 'boat' || buildingBrush">Владелец
               <select v-model.number="owner"><option v-for="(_, i) in draft.sides" :key="i" :value="i + 1">{{ groupName(i + 1) }}</option></select>
             </label>
-            <label v-if="brush === 'building' || brush === 'warehouse'">Сторона здания
+            <label v-if="buildingBrush">Сторона здания
               <select v-model.number="span"><option v-for="n in 4" :key="n" :value="n">{{ n }}</option></select>
             </label>
             <label v-if="brush in resourceNames">Количество ресурса <input v-model.number="amount" type="number" min="1"></label>
@@ -99,7 +99,7 @@ import { resourceNames } from '@/game/resources'
 import { startingStock } from '@/game/economy'
 import { roleNames } from '@/game/Unit'
 import { scenarios, refreshScenarios } from '@/game/scenarios'
-import { pieces, footprint, newDraft, readDrafts, writeDraft, deleteDraft, stockValid, type Draft, type Placement, type Piece } from '@/game/editor'
+import { pieces, isBuildingKind, footprint, newDraft, readDrafts, writeDraft, deleteDraft, stockValid, type Draft, type Placement, type Piece } from '@/game/editor'
 
 const router = useRouter()
 const store = useStore()
@@ -113,7 +113,7 @@ const span = ref(1)
 const amount = ref(25)
 const brush = ref<Piece | 'land' | 'water' | 'erase'>('land')
 const terrainBrush = computed(() => brush.value === 'land' || brush.value === 'water')
-const buildingBrush = computed(() => brush.value === 'building' || brush.value === 'warehouse')
+const buildingBrush = computed(() => isBuildingKind(brush.value))
 const hoverCell = ref<number | null>(null)
 const selection = ref<{ pointer: number; first: number; last: number } | null>(null)
 const area = computed(() => {
@@ -168,7 +168,7 @@ function allowsTerrain(cell: number, water: boolean) {
   return !existing || (existing.kind === 'boat') === water
 }
 const signs: Record<Piece, string> = { fighter: 'Мч', archer: 'Лч', worker: 'Рб', boat: 'Лд', building: 'Зд',
-  warehouse: 'Ск', forest: 'Др', stone: 'Км', ore: 'Рд', gold: 'Зл' }
+  warehouse: 'Ск', market: 'Рн', forest: 'Др', stone: 'Км', ore: 'Рд', gold: 'Зл' }
 const snapshot = ref('')
 const dirty = () => draft.value && JSON.stringify(draft.value) !== snapshot.value
 const canLeave = () => !dirty() || window.confirm('Выйти без сохранения изменений карты?')
@@ -207,7 +207,7 @@ function cellLabel(cell: number) {
 }
 function placementAt(cell: number, kind: Piece) {
   const d = draft.value!
-  const size = kind === 'building' || kind === 'warehouse' ? span.value : 1
+  const size = isBuildingKind(kind) ? span.value : 1
   const origin = (coordinate: number) => Math.max(0, Math.min(d.size - size, coordinate - Math.floor(size / 2)))
   const x = origin(cell % d.size), y = origin(Math.floor(cell / d.size))
   const p = { cell: y * d.size + x, kind, group: owner.value, size, amount: amount.value }
@@ -217,7 +217,7 @@ function placementAt(cell: number, kind: Piece) {
 }
 const buildingPreview = computed(() => {
   const kind = brush.value
-  if (!draft.value || hoverCell.value === null || (kind !== 'building' && kind !== 'warehouse')) return null
+  if (!draft.value || hoverCell.value === null || !isBuildingKind(kind)) return null
   return placementAt(hoverCell.value, kind)
 })
 function paint(cell: number) {
