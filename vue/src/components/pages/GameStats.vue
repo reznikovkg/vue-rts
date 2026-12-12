@@ -36,10 +36,11 @@ const store = useStore()
 const stats = computed(() => store.state.game.stats as Stats)
 </script>
 
-<style scoped>
-.stats { border-collapse: collapse; font-size: 13px; }
-caption { margin-bottom: 4px; font-size: 16px; }
-th, td { padding: 3px 8px; border: 1px solid #66805b; text-align: center; }
+<style scoped lang="scss">
+.stats { width: 100%; border-collapse: collapse; font-size: 13px; }
+caption { margin-bottom: 10px; font: bold 18px var(--title); color: var(--gold); }
+thead { background: #10172177; }
+th, td { padding: 3px 8px; border: 1px solid var(--rule); text-align: center; }
 th[scope="row"] { text-align: left; white-space: nowrap; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 </style>

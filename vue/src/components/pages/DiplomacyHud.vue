@@ -1,56 +1,88 @@
 <template>
-  <details v-if="nations.length > 1" class="hud" open
-           @mousedown.stop @click.stop @contextmenu.stop.prevent @wheel.stop>
-    <summary>Альянсы</summary>
-    <p v-if="!alliances.length">Союзов нет: все воюют друг с другом.</p>
-    <ul v-else>
-      <li v-for="(members, index) in alliances" :key="members.join()">
-        <strong>Альянс {{ index + 1 }}</strong>
-        <ul>
-          <li v-for="nation in members" :key="nation" :class="{ player: nation === game.playerGroup }">
-            <span class="swatch" :style="{ background: groupColor(nation) }" />
-            {{ groupName(nation) }}
-          </li>
-        </ul>
-      </li>
-    </ul>
-    <template v-if="alliances.length && loners.length">
-      <strong>Без союзников</strong>
+  <aside class="frame nations" aria-label="Нации">
+    <button class="plain frame-title" :aria-expanded="expanded" @click="expanded = !expanded">
+      <HudIcon name="flag" /> Нации <HudIcon name="down" />
+    </button>
+    <template v-if="expanded">
       <ul>
-        <li v-for="nation in loners" :key="nation" :class="{ player: nation === game.playerGroup }">
-          <span class="swatch" :style="{ background: groupColor(nation) }" />
-          {{ groupName(nation) }}
+        <li v-for="group in groups" :key="group" :class="{ own: group === game.playerGroup }">
+          <NationCrest :group="group" />
+          <span>{{ groupName(group) }}</span>
+          <small v-if="!living.includes(group)">Выбыла</small>
+          <small v-else-if="group === game.playerGroup" class="you">Вы</small>
+          <small v-else-if="isAllied(game.alliances, game.playerGroup, group)" class="ally">Союз</small>
+          <small v-else class="enemy">Враг</small>
+          <b title="Сила нации">{{ nationStrength(game, group) }}</b>
         </li>
       </ul>
+      <button class="politics" @click="emit('open')"><HudIcon name="politics" />Дипломатия <HudIcon name="arrow" /></button>
     </template>
-    <div v-if="alliances.length">⚔ Вне своего альянса все враги.</div>
-  </details>
+  </aside>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useStore } from 'vuex'
-import { aliveGroups, blocOf } from '@/game/diplomacy'
-import { groupColor, groupName } from '@/game/groups'
+import { aliveGroups, isAllied, nationStrength } from '@/game/diplomacy'
+import { groupName } from '@/game/groups'
+import NationCrest from './NationCrest.vue'
+import HudIcon from './HudIcon.vue'
 
+defineProps<{ groups: number[] }>()
+const emit = defineEmits<{ open: [] }>()
 const store = useStore()
 const game = computed(() => store.state.game)
-const nations = computed(() => aliveGroups(game.value))
-// Все участники блока союзны друг другу, поэтому каждый блок выводим один раз.
-const blocs = computed(() => nations.value
-  .map(nation => blocOf(game.value, nation).sort((a, b) => a - b))
-  .filter((members, index) => members[0] === nations.value[index]))
-const alliances = computed(() => blocs.value.filter(members => members.length > 1))
-const loners = computed(() => blocs.value.filter(members => members.length === 1).flat())
+const living = computed(() => aliveGroups(game.value))
+const expanded = ref(!window.matchMedia('(max-width: 760px), (max-height: 550px)').matches)
 </script>
 
-<style scoped>
-.hud { position: absolute; top: 8px; right: 8px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow: auto;
-  padding: 6px 10px; border: 1px solid #b9cba5; background: rgba(36, 52, 33, 0.9); color: #f0f4e7; font-size: 12px; cursor: default; }
-summary { cursor: pointer; }
-p { margin: 6px 0; }
-ul { margin: 4px 0 8px; padding: 0; list-style: none; }
-ul ul { padding-left: 8px; }
-li.player { color: #ffe08a; }
-.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+<style scoped lang="scss">
+.nations {
+  position: absolute;
+  top: var(--gutter);
+  left: var(--gutter);
+  width: 222px;
+  max-height: calc(100% - var(--dock) - 48px);
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px 12px;
+  .frame-title {
+    width: 100%;
+    font: bold 17px var(--title);
+    justify-content: flex-start;
+    svg:last-child { margin-left: auto; width: 16px; }
+    &[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+  }
+  &:has([aria-expanded="false"]) { width: 135px; padding-block: 8px; }
+  .politics {
+    margin-top: 8px;
+    color: var(--gold);
+    padding-block: 5px;
+    svg:last-child { width: 14px; }
+  }
+}
+ul { padding: 0; overflow: auto; margin-top: 6px; border-top: 1px solid var(--rule); }
+li {
+  display: grid;
+  grid-template-columns: 21px minmax(0, 1fr) 44px auto;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 2px;
+  font-size: 13px;
+  & + li { border-top: 1px solid #ffffff0f; }
+  .crest { width: 19px; height: 23px; }
+  span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  b { text-align: right; min-width: 21px; }
+  &.own, .you { color: var(--gold); }
+  .ally { color: #adcfa7; }
+  .enemy { color: #efa99c; }
+}
+@media (max-width: 860px) {
+  .nations { width: 194px; padding: 9px; }
+  li { gap: 5px; }
+}
+@media (max-width: 760px), (max-height: 550px) {
+  .nations { max-height: calc(100% - 25px); z-index: 1; }
+  .nations:has([aria-expanded="false"]) { padding: 6px 9px; width: 135px; }
+}
 </style>

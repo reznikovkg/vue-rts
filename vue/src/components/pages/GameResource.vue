@@ -4,6 +4,7 @@
       role="button"
       :aria-label="resourceNames[node.resource]"
       tabindex="0"
+      @click.stop="emit('select')"
       @contextmenu.stop.prevent="emit('gather')"
       @keydown.enter.stop.prevent="emit('gather')"
       @keydown.space.stop.prevent="emit('gather')"
@@ -27,7 +28,7 @@ import { worldToScreen } from '@/game/map'
 import { resourceNames } from '@/game/resources'
 
 const props = defineProps<{ node: ResourceNode }>()
-const emit = defineEmits<{ gather: [] }>()
+const emit = defineEmits<{ gather: []; select: [] }>()
 const labelWidth = computed(() => 10 + String(props.node.remaining).length * 7)
 const center = computed(() => worldToScreen(props.node.x, props.node.y))
 const points = computed(() => objectCorners(props.node).map(point => `${point.x},${point.y}`).join(' '))

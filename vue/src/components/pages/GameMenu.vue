@@ -1,0 +1,81 @@
+<template>
+  <GameDialog title="Меню игры" @close="emit('close')">
+    <nav>
+      <button v-for="name in tabs" :key="name" :class="{ active: tab === name }" @click="tab = name">{{ name }}</button>
+    </nav>
+    <section v-if="tab === 'Настройки'">
+      <label>Скорость камеры
+        <input v-model.number="speed" type="range" min="200" max="1200" step="100">
+        <output>{{ speed }}</output>
+      </label>
+      <label><input v-model="grid" type="checkbox"> Сетка карты</label>
+      <label><input v-model="axes" type="checkbox"> Оси координат</label>
+      <label><input v-model="health" type="checkbox"> Полосы здоровья</label>
+      <small>{{ scenario.name }} · {{ world.width / gridSize }} × {{ world.height / gridSize }} секций · Шаг сетки {{ gridSize }}</small>
+    </section>
+    <section v-else-if="tab === 'Сценарии'">
+      <label>Сценарий
+        <select v-model="chosen">
+          <option v-for="(item, i) in scenarios" :key="i" :value="i">{{ item.name }}</option>
+        </select>
+      </label>
+      <p>{{ scenarios[chosen].description }}</p>
+      <button class="gold" @click="emit('scenario', chosen)">Запустить сценарий</button>
+    </section>
+    <section v-else>
+      <dl>
+        <template v-for="(detail, key) in help" :key="key">
+          <dt><kbd>{{ key }}</kbd></dt>
+          <dd>{{ detail }}</dd>
+        </template>
+      </dl>
+      <p>Для приказа кнопкой выберите действие внизу, затем нажмите ЛКМ на цель. Для добычи можно сразу нажать ПКМ по ресурсу. Рабочий отвезёт груз на склад. Для обмена выберите свой рынок.</p>
+      <p>Выберите постройку справа внизу, затем нажмите ЛКМ на свободной земле. ПКМ отменяет строительство.</p>
+      <RouterLink to="/example">Пример Vuex</RouterLink>
+    </section>
+    <footer>
+      <RouterLink class="menu-link" to="/editor"><HudIcon name="map" />Редактор карты</RouterLink>
+      <button @click="emit('close')">К игре</button>
+    </footer>
+  </GameDialog>
+</template>
+
+<script setup lang="ts">
+import { ref } from 'vue'
+import { scenarios, type Scenario } from '@/game/scenarios'
+import { world, gridSize } from '@/game/map'
+import HudIcon from './HudIcon.vue'
+import GameDialog from './GameDialog.vue'
+
+const props = defineProps<{ scenario: Scenario; scenarioIndex: number }>()
+const emit = defineEmits<{ close: []; scenario: [index: number] }>()
+const grid = defineModel<boolean>('grid', { required: true })
+const axes = defineModel<boolean>('axes', { required: true })
+const health = defineModel<boolean>('health', { required: true })
+const speed = defineModel<number>('speed', { required: true })
+const chosen = ref(props.scenarioIndex)
+const tabs = ['Настройки', 'Сценарии', 'Управление']
+const tab = ref(tabs[0])
+const help = {
+  'WASD / Стрелки': 'Двигать камеру',
+  'Колесо мыши': 'Изменить масштаб карты',
+  'ЛКМ': 'Выбрать юнита или здание. Тяните мышь для выбора рамкой.',
+  'ПКМ': 'Идти, атаковать врага или добывать ресурс',
+  'Shift + ЛКМ': 'Добавить к выбору одного юнита или целую группу рамкой',
+  'Shift + ПКМ': 'Добавить точку маршрута в очередь',
+  'P': 'Пауза или продолжение игры',
+  'Esc': 'Отменить действие, снять выделение, закрыть окно или открыть меню',
+}
+</script>
+
+<style scoped lang="scss">
+nav, footer, label { display: flex; align-items: center; gap: 8px; }
+nav { flex-wrap: wrap; }
+nav button { flex: 1; padding-inline: 5px; }
+section { display: grid; gap: 15px; margin-block: 22px; }
+section label { cursor: pointer; }
+select, input[type="range"] { flex: 1; min-width: 0; }
+input[type="checkbox"] { width: 18px; height: 18px; }
+dl { display: grid; grid-template-columns: max-content auto; gap: 12px; }
+footer { justify-content: space-between; border-top: 1px solid var(--rule); padding-top: 16px; }
+</style>

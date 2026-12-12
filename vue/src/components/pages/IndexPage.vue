@@ -1,15 +1,12 @@
 <template>
-  <main>
-    <h1>Игровое поле</h1>
-    <RouterLink to="/editor">Редактор карты</RouterLink>
-    <p>Карта {{ world.width / gridSize }} × {{ world.height / gridSize }} секций · шаг сетки {{ gridSize }}</p>
-    <p>Камера: WASD или стрелки, масштаб: колесо мыши, пауза: P.</p>
-    <p>Здания строятся из панели навигации под картой. ЛКМ по зданию — выбрать и создавать персонажей, ЛКМ по персонажу — выбрать, рамка мышью — выбрать группу, Shift+ЛКМ или Shift+рамка — добавить к выделению, ПКМ — идти к точке, ПКМ по врагу — атаковать, Shift+ПКМ — добавить команду в очередь.</p>
-    <p>Выбери рабочего и нажми ПКМ по ресурсу. Рабочий сам доставит груз на склад и вернётся за новой партией. ЛКМ по своему рынку — обменять ресурсы.</p>
-
+  <main class="rts" :class="{ targeting: mode || buildSize }" aria-label="Игровое поле">
     <GameMap
+        :key="round"
         :grid="grid || !!buildSize"
         :axes="axes"
+        :speed="speed"
+        :locked="!!dialog || winners !== null"
+        @pointer-leave="pointer = null"
         @tick="nextFrame"
         @background-click="onBackgroundClick"
         @pointer-move="onPointerMove"
@@ -29,6 +26,7 @@
             v-else-if="entity.kind === 'object' && entity.item.kind === 'resource'"
             :node="entity.item"
             @gather="gather(entity.item.id)"
+            @select="mode === 'gather' && gather(entity.item.id)"
         />
         <GameUnit
             v-else-if="entity.kind === 'unit'"
@@ -49,68 +47,85 @@
           stroke-width="2"
           pointer-events="none"
       />
-      <template #overlay>
-        <DiplomacyHud />
-        <MarketExchange
-            v-if="selectedObject?.kind === 'market' && winners === null"
-            :key="selectedObject.id"
-            :stock="stock"
-            @exchange="store.commit('game/exchange', $event)"
-            @close="store.commit('game/selectUnits', [])"
-        />
-        <div v-if="winners !== null" class="map-message game-over" @mousedown.stop @click.stop @wheel.stop>
-          <strong>Игра окончена</strong>
-          <span v-if="winners.length">
-            {{ winners.length > 1 ? 'Победил союз:' : 'Победила нация' }}
-            {{ winners.map(groupName).join(', ') }}{{ winners.includes(playerGroup) ? ' — это вы!' : '' }}
-          </span>
-          <span v-else>Ничья: на карте никого не осталось</span>
-          <GameStats />
-          <button type="button" @click="loadScenario()">Сыграть ещё раз</button>
-        </div>
-        <div v-else-if="paused" class="map-message">Пауза</div>
-      </template>
     </GameMap>
+    <div class="shade" />
+
+    <DiplomacyHud :groups="groups" @open="dialog = 'diplomacy'" />
+    <ResourceStrip class="frame stock" :stock="stock" :aria-label="'Запасы · ' + groupName(playerGroup)" />
+    <div class="controls">
+      <button class="frame shortcut" :disabled="winners !== null" :aria-label="paused ? 'Продолжить' : 'Пауза'"
+              :title="paused ? 'Продолжить (P)' : 'Пауза (P)'" @click="setPaused(!paused)">
+        <HudIcon :name="paused ? 'play' : 'pause'" />
+      </button>
+      <button class="frame shortcut" aria-label="Настройки" title="Настройки (Esc)" @click="dialog = 'menu'">
+        <HudIcon name="settings" />
+      </button>
+    </div>
 
     <GamePanel
         :build-size="buildSize"
         :build-kind="buildKind"
         :building="selectedObject"
         :units="selectedUnits"
-        :groups="groups"
         :player-group="playerGroup"
-        :paused="paused"
-        :scenario-index="scenarioIndex"
-        :game-over="winners !== null"
         :stock="stock"
-        @build="startBuilding"
-        @cancel-build="buildSize = null"
+        :mode="mode"
+        @select="selectIds"
+        @building="selectObject"
+        @order="value => mode = mode === value ? null : value"
+        @stop="stopSelected"
+        @cancel="buildSize = null"
         @spawn="spawnUnit"
-        @destroy="destroySelected"
-        @player-group="group => store.commit('game/setPlayerGroup', group)"
-        @pause="setPaused"
-        @scenario="loadScenario"
+        @destroy="dialog = 'destroy'"
     />
+    <BuildPanel :size="buildSize" :kind="buildKind" :color="groupColor(playerGroup)" :stock="stock"
+                @build="startBuilding" />
 
-    <DiplomacyPanel />
-
-    <RouterLink :to="{ name: $routes.EXAMPLE }">Пример Vuex</RouterLink>
+    <div v-if="paused && winners === null" class="frame pause">Пауза</div>
+    <GameMenu v-if="dialog === 'menu'" :scenario="store.state.game.scenario" :scenario-index="scenarioIndex"
+              v-model:grid="grid" v-model:health="health" v-model:speed="speed" v-model:axes="axes"
+              @scenario="loadScenario" @close="dialog = null" />
+    <DiplomacyPanel v-else-if="dialog === 'diplomacy'" :groups="groups"
+                    @player-group="changePlayer" @close="dialog = null" />
+    <GameDialog v-else-if="dialog === 'destroy'" title="Самоуничтожение" @close="dialog = null">
+      <p>Уничтожить выбранных юнитов ({{ selectedUnits.length }})?</p>
+      <div class="dialog-actions">
+        <button @click="dialog = null">Отмена</button>
+        <button @click="destroySelected">Уничтожить</button>
+      </div>
+    </GameDialog>
+    <GameDialog v-else-if="winners !== null" class="finished" title="Игра окончена" @close="dialog = 'menu'">
+      <p v-if="winners.length">
+        {{ winners.length > 1 ? 'Победил союз' : 'Победила нация' }}
+        {{ winners.map(groupName).join(', ') }}{{ winners.includes(playerGroup) ? ' — это вы!' : '' }}
+      </p>
+      <p v-else>Ничья. На карте никого не осталось.</p>
+      <div class="stats-table"><GameStats /></div>
+      <div class="dialog-actions">
+        <button @click="dialog = 'menu'">Меню</button>
+        <button class="gold" @click="loadScenario()">Сыграть ещё раз</button>
+      </div>
+    </GameDialog>
   </main>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, toRaw } from 'vue'
+import { computed, onMounted, onUnmounted, ref, toRaw, watch } from 'vue'
 import { scenarios } from '@/game/scenarios'
 import { useStore } from 'vuex'
 import GameMap from '@/components/pages/GameMap.vue'
 import GameObject from '@/components/pages/GameObject.vue'
 import GameUnit from '@/components/pages/GameUnit.vue'
-import GamePanel from '@/components/pages/GamePanel.vue'
-import MarketExchange from '@/components/pages/MarketExchange.vue'
+import GamePanel, { type Order } from './GamePanel.vue'
+import BuildPanel from './BuildPanel.vue'
+import HudIcon from './HudIcon.vue'
+import ResourceStrip from './ResourceStrip.vue'
+import GameMenu from './GameMenu.vue'
+import GameDialog from './GameDialog.vue'
 import GameResource from '@/components/pages/GameResource.vue'
 import type { Unit, UnitRole, MoveEvent, AttackEvent, AttackTarget } from '@/game/Unit'
 import { UNIT_RADIUS, canPlaceObject, objectCorners, snapObject, type Building, type MapObject } from '@/game/occupancy'
-import { world, gridSize, worldToScreen, screenToWorld } from '@/game/map'
+import { world, worldToScreen, screenToWorld } from '@/game/map'
 import { groupColor, groupName } from '@/game/groups'
 import { isEnemy } from '@/game/diplomacy'
 import DiplomacyHud from '@/components/pages/DiplomacyHud.vue'
@@ -120,9 +135,13 @@ import { groupStores, totalStock, canAfford, buildingCost } from '@/game/economy
 import { type GatherEvent } from '@/game/resources'
 
 const store = useStore()
+const dialog = ref<'menu' | 'diplomacy' | 'destroy' | null>(null)
+const round = ref(0)
 const grid = ref(true)
 const axes = ref(false)
 const health = ref(true)
+const speed = ref(600)
+const mode = ref<Order | null>(null)
 const units = computed(() => store.state.game.units as Unit[])
 const objects = computed(() => store.state.game.objects as MapObject[])
 // Screen Y grows with world X + Y. Draw nearer models over distant ones.
@@ -148,6 +167,7 @@ const selectedObject = computed(() => objects.value.find((object): object is Bui
   object.kind !== 'resource' && object.id === store.state.game.selectedObjectId))
 
 const nextFrame = (delta: number) => {
+  if (dialog.value || winners.value !== null || paused.value) return
   const activeBefore = busyIds()
   store.commit('game/nextFrame', delta)
   if (winners.value !== null) return
@@ -173,16 +193,33 @@ const scenarioIndex = computed(() => {
   const active = toRaw(store.state.game.scenario)
   return Math.max(0, scenarios.findIndex(item => active.draftId ? item.draftId === active.draftId : item === active))
 })
+const changePlayer = (group: number) => {
+  mode.value = null
+  buildSize.value = null
+  store.commit('game/setPlayerGroup', group)
+}
+
 const loadScenario = (index?: number) => {
+  round.value++
+  dialog.value = null
+  mode.value = null
   buildSize.value = null
   store.commit('commandQueue/reset')
   store.commit('game/loadScenario', index)
 }
 
 const onKeyDown = (event: KeyboardEvent) => {
+  if (dialog.value || winners.value !== null) return
+  if (event.code === 'Escape' && !event.repeat) {
+    if (mode.value || buildSize.value) {
+      mode.value = null
+      buildSize.value = null
+    } else if (selectedUnits.value.length || selectedObject.value) selectIds([])
+    else dialog.value = 'menu'
+    return
+  }
   if (event.code !== 'KeyP' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
   if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return
-  if (winners.value !== null) return
   setPaused(!paused.value)
 }
 
@@ -192,7 +229,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 const buildSize = ref<number | null>(null)
 const buildKind = ref<Building['kind']>('building')
 const startBuilding = (size: number, kind: Building['kind']) => {
-  if (selectedObject.value?.kind === 'market') store.commit('game/selectUnits', [])
+  mode.value = null
+  pointer.value = null
   buildSize.value = size
   buildKind.value = kind
 }
@@ -206,7 +244,7 @@ const ghostPoints = computed(() => ghost.value
 const ghostValid = computed(() => !!ghost.value && canAfford(stock.value, buildingCost(ghost.value.size, buildKind.value)) && canPlaceObject(ghost.value, units.value, objects.value))
 
 const onPointerMove = (x: number, y: number) => {
-  pointer.value = { x, y }
+  if (buildSize.value) pointer.value = { x, y }
 }
 
 const onBackgroundClick = (x: number, y: number, additive: boolean) => {
@@ -214,25 +252,42 @@ const onBackgroundClick = (x: number, y: number, additive: boolean) => {
     store.commit('game/placeBuilding', { ...snapObject(x, y, buildSize.value), size: buildSize.value, kind: buildKind.value })
     return
   }
-  if (!additive) store.commit('game/selectUnits', [])
+  if (mode.value === 'move') {
+    onCommand(x, y, additive)
+    return
+  }
+  if (!additive && !mode.value) selectIds([])
 }
 
+const selectIds = (ids: number[]) => {
+  mode.value = null
+  buildSize.value = null
+  store.commit('game/selectUnits', ids)
+}
+
+watch(selectedUnits, list => {
+  if (!list.length) mode.value = null
+})
+
 const selectUnit = (id: number, additive: boolean) => {
+  if (mode.value === 'attack') return attack({ kind: 'unit', id }, additive)
   if (units.value.find(unit => unit.id === id)?.group !== playerGroup.value) return
   const ids = selectedUnits.value.map(unit => unit.id)
   if (!additive) {
-    store.commit('game/selectUnits', [id])
+    selectIds([id])
   } else if (ids.includes(id)) {
-    store.commit('game/selectUnits', ids.filter(selectedId => selectedId !== id))
+    selectIds(ids.filter(selectedId => selectedId !== id))
   } else {
-    store.commit('game/selectUnits', [...ids, id])
+    selectIds([...ids, id])
   }
 }
 
 const selectObject = (id: number) => {
+  if (mode.value === 'attack') return attack({ kind: 'object', id }, false)
   const object = objects.value.find(object => object.id === id)
   if (!object || object.kind === 'resource' || object.group !== playerGroup.value) return
-  if (object.kind === 'market') buildSize.value = null
+  buildSize.value = null
+  mode.value = null
   store.commit('game/selectObject', id)
 }
 
@@ -240,7 +295,15 @@ const spawnUnit = (role: UnitRole) => {
   if (selectedObject.value) store.commit('game/spawnUnit', { objectId: selectedObject.value.id, role })
 }
 
+const stopSelected = () => {
+  mode.value = null
+  const ids = selectedUnits.value.map(unit => unit.id)
+  store.commit('commandQueue/clear', ids)
+  store.commit('game/stopUnits', ids)
+}
+
 const destroySelected = () => {
+  dialog.value = null
   const ids = selectedUnits.value.map(unit => unit.id)
   store.commit('commandQueue/clear', ids)
   store.commit('game/destroyUnits', ids)
@@ -256,6 +319,7 @@ const attack = (target: AttackTarget, queue: boolean) => {
     : objects.value.find(object => object.id === target.id)
   if (!place || ('kind' in place && place.kind === 'resource')) return
   if (!isEnemy(store.state.game.alliances, playerGroup.value, place.group)) {
+    if (mode.value === 'attack') return
     if ('kind' in place && place.kind === 'warehouse' && !queue && place.group === playerGroup.value
         && selectedUnits.value.some(unit => unit.role === 'worker' && unit.cargo)) {
       gather(place.id)
@@ -267,6 +331,7 @@ const attack = (target: AttackTarget, queue: boolean) => {
   const ids = selectedUnits.value.filter(unit => unit.role !== 'worker').map(unit => unit.id)
   if (!ids.length) return
   store.commit('commandQueue/clear', ids)
+  mode.value = null
   store.commit('game/attack', { unitIds: ids, target })
 }
 
@@ -281,6 +346,7 @@ const gather = (targetId: number) => {
     .map(unit => unit.id)
   if (!unitIds.length) return
   store.commit('commandQueue/clear', unitIds)
+  mode.value = null
   store.commit('game/gather', { unitIds, targetId })
 }
 
@@ -292,7 +358,7 @@ const selectArea = (left: number, top: number, right: number, bottom: number, ad
       && point.y - 10 >= top && point.y - 10 <= bottom
   }).map(unit => unit.id)
   const previous = additive ? selectedUnits.value.map(unit => unit.id) : []
-  store.commit('game/selectUnits', [...new Set([...previous, ...ids])])
+  selectIds([...new Set([...previous, ...ids])])
 }
 
 const onCommand = (x: number, y: number, queue: boolean) => {
@@ -300,6 +366,7 @@ const onCommand = (x: number, y: number, queue: boolean) => {
     buildSize.value = null
     return
   }
+  mode.value = null
   const selected = units.value.filter(unit => unit.selected)
   if (!selected.length) return
 
@@ -343,53 +410,51 @@ const onCommand = (x: number, y: number, queue: boolean) => {
 }
 </script>
 
+<style lang="scss" src="@/assets/hud.scss"></style>
 <style scoped lang="scss">
-.map-message {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  padding: 12px 24px;
-  border: 1px solid #b9cba5;
-  background: rgba(36, 52, 33, 0.85);
-  color: #f0f4e7;
-  font-size: 24px;
-  text-align: center;
-  pointer-events: none;
-
-  &.game-over {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    align-items: center;
-    font-size: 18px;
-    pointer-events: auto;
-    width: max-content;
-    max-width: 95%;
-    max-height: 95%;
-    overflow: auto;
-    z-index: 1;
-
-    strong {
-      font-size: 24px;
-    }
-
-    .swatch {
-      display: inline-block;
-      width: 12px;
-      height: 12px;
-      border: 1px solid #303b31;
-      border-radius: 50%;
-    }
-
-    button {
-      padding: 4px 12px;
-      border: 1px solid #b9cba5;
-      background: #354c2e;
-      color: inherit;
-      font-size: 16px;
-      cursor: pointer;
-    }
+.rts {
+  --tray: clamp(143px, 17dvh, 174px);
+  --tray-top: calc(var(--tray) + var(--gutter) + 10px);
+  .shade {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 50% 45%, transparent 42%, #142e2329 75%, #11212077);
   }
+  &.targeting :deep(.game-world *) { cursor: crosshair; }
+  .stock {
+    position: absolute;
+    top: var(--gutter);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 7px 12px;
+    font-size: 18px;
+  }
+  .controls { position: absolute; top: var(--gutter); right: var(--gutter); display: flex; gap: 10px; }
+  .pause {
+    position: absolute;
+    top: 21%;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 10px 24px;
+    font: bold 20px var(--title);
+    color: var(--gold);
+    pointer-events: none;
+  }
+  .finished { width: min(840px, 94vw); }
+  .stats-table { margin-top: 16px; overflow-x: auto; }
+  .dialog-actions { margin-top: 22px; display: flex; justify-content: center; gap: 12px; }
+}
+@media (max-width: 950px) {
+  .rts .stock { left: 57%; padding: 6px; font-size: 15px; }
+}
+@media (max-width: 760px), (max-height: 550px) {
+  .rts { --tray: clamp(130px, 22dvh, 165px); }
+  .rts:has(.trading) { --tray: 226px; }
+  .rts:has(.recruiting) { --tray: 148px; }
+  .rts .stock { left: 52%; font-size: 13px; }
+}
+@media (max-width: 560px) {
+  .rts .stock { top: 56px; left: 50%; }
 }
 </style>

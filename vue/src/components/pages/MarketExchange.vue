@@ -1,10 +1,5 @@
 <template>
-  <form class="market" aria-label="Обмен ресурсов" @submit.prevent="exchange"
-        @mousedown.stop @click.stop @wheel.stop @keydown.esc="emit('close')">
-    <header>
-      <h2>Рынок</h2>
-      <button type="button" aria-label="Закрыть рынок" @click="emit('close')">×</button>
-    </header>
+  <form class="market" aria-label="Обмен ресурсов" @submit.prevent="exchange">
     <div class="trade">
       <div v-for="{ side, other, title } in sides" :key="side">
         <label>
@@ -28,9 +23,11 @@
       </div>
       <button class="swap" type="button" aria-label="Поменять ресурсы местами" @click="swap">⇄</button>
     </div>
-    <p>Комиссия {{ MARKET_FEE_PERCENT }}% · {{ quote?.fee ?? '—' }} ед. (округление вверх)</p>
-    <button class="submit" :disabled="!!error">Обменять</button>
-    <p role="status">{{ confirmation || error }}</p>
+    <div class="result">
+      <p title="Округление вверх">Комиссия {{ MARKET_FEE_PERCENT }}% · {{ quote?.fee ?? '—' }} ед.</p>
+      <button class="gold submit" :disabled="!!error">Обменять</button>
+      <p role="status">{{ confirmation || error }}</p>
+    </div>
   </form>
 </template>
 
@@ -41,7 +38,7 @@ import { resourceNames, type ResourceStock } from '@/game/resources'
 import GameModel from './GameModel.vue'
 
 const props = defineProps<{ stock: ResourceStock }>()
-const emit = defineEmits<{ exchange: [trade: Exchange]; close: [] }>()
+const emit = defineEmits<{ exchange: [trade: Exchange] }>()
 const sides = [
   { side: 'from', other: 'to', title: 'Отдаёте' },
   { side: 'to', other: 'from', title: 'Получаете' },
@@ -71,66 +68,42 @@ const exchange = () => {
 </script>
 
 <style scoped lang="scss">
-.market {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  width: min(320px, 100% - 24px);
-  padding: 12px;
-  background: #243421;
-  border: 1px solid #b9cba5;
-  color: #f0f4e7;
-
-  header, .resource {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px;
-  }
-
-  h2 { font-size: 18px; }
-
-  .trade {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    gap: 8px;
-    margin-top: 6px;
-  }
-
-  .swap { grid-area: 1 / 2; align-self: center; }
-  .resource { margin: 4px 0; }
-  svg { flex-shrink: 0; filter: brightness(1.3); }
-
-  button, select, input, output {
-    padding: 4px 6px;
-    border: 1px solid #829875;
-    background: #354c2e;
-    font: inherit;
-    color: inherit;
-  }
-
-  button, select { cursor: pointer; }
-  select, input, output { width: 100%; min-width: 0; }
-  input, output { display: block; background: #18271e; }
-  output { color: #ffe08a; }
-  small, p { color: #c9d7c3; font-size: 13px; }
-  p { margin: 6px 0; }
-  [role="status"] { margin-bottom: 0; }
-  [role="status"]:empty { margin: 0; }
-
-  .submit {
-    width: 100%;
-    background: #ffe08a;
-    color: #243421;
-    font-weight: 600;
-
-    &:disabled { opacity: 0.6; cursor: default; }
-  }
-
-  @media (max-width: 410px) {
-    svg { display: none; }
-    .trade { gap: 4px; }
-    p { font-size: 12px; }
-  }
+.market, .resource, .trade { display: flex; align-items: center; gap: 8px; }
+.market { font-size: 13px; max-width: 100%; }
+.resource { margin: 3px 0; gap: 3px; }
+.resource svg { flex: none; filter: brightness(1.3); }
+.market select, .market input, output {
+  width: 100%;
+  padding: 4px;
+  min-width: 0;
+  display: block;
+}
+.market input { background: #16212a; cursor: text; }
+output { color: var(--gold); font-weight: bold; font-size: 16px; }
+.trade > div { width: clamp(110px, 10vw, 150px); }
+.trade .swap { order: 1; padding: 4px; font-size: 18px; }
+.trade div:nth-child(2) { order: 2; }
+.result {
+  width: 162px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  button { margin: 7px 0; width: 100%; font-size: 14px; }
+}
+@media (max-width: 1200px) {
+  .result { width: 130px; }
+  .resource svg { display: none; }
+}
+@media (max-width: 835px) {
+  .result { width: 110px; }
+  .market { font-size: 12px; }
+  .trade > div { width: 95px; }
+}
+@media (max-width: 760px), (max-height: 550px) {
+  .market { flex-wrap: wrap; justify-content: center; }
+  .result { width: 100%; }
+  .result p { display: inline-block; margin-right: 7px; }
+  .result button { margin: 0; max-width: 110px; }
+  .result [role="status"]:not(:empty) { display: block; margin-top: 4px; }
 }
 </style>

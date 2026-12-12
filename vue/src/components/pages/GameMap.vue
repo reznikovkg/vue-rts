@@ -1,6 +1,8 @@
 <template>
   <div
       class="field-viewport"
+      @mouseleave="emit('pointer-leave')"
+      @mousemove="onPointerMove"
       @mousedown="onMouseDown"
       @click.capture="onClickCapture"
       @click="onClick"
@@ -64,7 +66,6 @@
       <slot />
     </svg>
     <div v-if="isSelecting" class="selection-box" :style="selectionStyle" />
-    <slot name="overlay" />
   </div>
 </template>
 
@@ -83,7 +84,7 @@ import {
 } from '@/game/map'
 import { waterOutlines } from '@/game/terrain'
 
-defineProps<{ grid: boolean; axes: boolean }>()
+const props = defineProps<{ grid: boolean; axes: boolean; speed: number; locked: boolean }>()
 const grass = [
   [15, 47, .9], [28, 54, .52], [82, 176, 1.1], [136, 166, .55], [116, 22, .58],
   [194, 80, .9], [259, 203, .8], [275, 198, .46], [310, 48, 1], [346, 144, .72],
@@ -94,6 +95,7 @@ const emit = defineEmits<{
   tick: [delta: number]
   command: [x: number, y: number, queue: boolean]
   'background-click': [x: number, y: number, additive: boolean]
+  'pointer-leave': []
   'pointer-move': [x: number, y: number]
   'select-area': [left: number, top: number, right: number, bottom: number, additive: boolean]
 }>()
@@ -127,9 +129,10 @@ const onContextMenu = (event: MouseEvent) => {
 
 const cameraX = ref(0)
 const cameraY = ref(0)
-const zoom = ref(1)
+// Leave room for the bottom panel and the resource bar on small screens.
+const initialZoom = () => Math.max(0.7, Math.min(1.35, window.innerWidth / 1360, (window.innerHeight - 290) / 450))
+const zoom = ref(initialZoom())
 const svgRef = ref<SVGSVGElement | null>(null)
-const CAMERA_SPEED = 600
 
 const onWheel = (event: WheelEvent) => {
   if (event.deltaY === 0) return
@@ -165,9 +168,12 @@ const onMouseDown = (event: MouseEvent) => {
   selectionEnd.value = { x: selectionStart.value.x, y: selectionStart.value.y }
 }
 
-const onMouseMove = (event: MouseEvent) => {
+const onPointerMove = (event: MouseEvent) => {
   const target = toWorld(event.clientX, event.clientY)
   if (target) emit('pointer-move', target.x, target.y)
+}
+
+const onMouseMove = (event: MouseEvent) => {
   const start = selectionStart.value
   if (!start) return
   const rect = (svgRef.value?.parentElement as HTMLElement).getBoundingClientRect()
@@ -209,7 +215,7 @@ let animationFrame = 0
 let previousTime = 0
 
 const onKeyDown = (event: KeyboardEvent) => {
-  if (!cameraKeys.includes(event.code) || event.ctrlKey || event.metaKey || event.altKey) return
+  if (props.locked || !cameraKeys.includes(event.code) || event.ctrlKey || event.metaKey || event.altKey) return
   if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return
 
   event.preventDefault()
@@ -228,11 +234,16 @@ const updateFrame = (time: number) => {
   // Clamp the delta to avoid a jump after an inactive tab.
   const delta = Math.max(0, Math.min((time - previousTime) / 1000, 0.05))
   previousTime = time
+  if (props.locked) {
+    clearKeys()
+    animationFrame = requestAnimationFrame(updateFrame)
+    return
+  }
   const dx = Number(pressedKeys.has('KeyD') || pressedKeys.has('ArrowRight'))
       - Number(pressedKeys.has('KeyA') || pressedKeys.has('ArrowLeft'))
   const dy = Number(pressedKeys.has('KeyS') || pressedKeys.has('ArrowDown'))
       - Number(pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp'))
-  const distance = CAMERA_SPEED * delta / (Math.hypot(dx, dy) || 1)
+  const distance = props.speed * delta / (Math.hypot(dx, dy) || 1)
 
   cameraX.value = Math.max(-projectedWidth.value / 2, Math.min(projectedWidth.value / 2, cameraX.value + dx * distance))
   cameraY.value = Math.max(-projectedHeight.value / 2, Math.min(projectedHeight.value / 2, cameraY.value + dy * distance))
@@ -264,15 +275,12 @@ onUnmounted(() => {
 
 <style scoped lang="scss">
 .field-viewport {
-  position: relative;
-  height: clamp(320px, 70vh, 720px);
-  margin: 16px 0;
-  overflow: clip;
-  border: 1px solid #66805b;
-  background: #243421;
+  position: absolute;
+  inset: 0 0 var(--lift);
 
   .game-world {
     position: absolute;
+    overflow: visible;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);

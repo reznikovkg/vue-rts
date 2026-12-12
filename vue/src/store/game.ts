@@ -216,6 +216,12 @@ const updateAttacks = (state: GameState, delta: number) => {
   })
 }
 
+const stopUnits = (state: GameState, ids: number[]) => {
+  state.events = state.events.filter(event => !ids.includes(event.unitId))
+  state.attacks = state.attacks.filter(attack => !ids.includes(attack.unitId))
+  state.gathering = state.gathering.filter(job => !ids.includes(job.unitId))
+}
+
 export default {
   namespaced: true,
   state: (): GameState => scenarioState(scenarios[0]),
@@ -269,11 +275,10 @@ export default {
       if (!point || !spend(groupStores(state.reserves[object.group], state.objects, object.group), unitCosts[role])) return
       state.units.push(new Unit(state.nextUnitId++, point.x, point.y, role === 'worker' ? 120 : 140, 'land', object.group, role))
     },
+    stopUnits,
     destroyUnits: (state: GameState, ids: number[]) => {
       state.units = state.units.filter(unit => !ids.includes(unit.id))
-      state.events = state.events.filter(event => !ids.includes(event.unitId))
-      state.attacks = state.attacks.filter(attack => !ids.includes(attack.unitId))
-      state.gathering = state.gathering.filter(job => !ids.includes(job.unitId))
+      stopUnits(state, ids)
       checkGameEnd(state)
     },
     attack: (state: GameState, { unitIds, target }: { unitIds: number[]; target: AttackTarget }) => {
