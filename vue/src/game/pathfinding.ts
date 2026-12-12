@@ -1,4 +1,4 @@
-import { activeMap, gridSize, world, worldToScreen, screenToWorld } from './map'
+import { activeMap, gridSize, tileWidth, tileHeight, world, worldToScreen, screenToWorld } from './map'
 import { UNIT_RADIUS, distanceToObject, objectHalf, type MapObject } from './occupancy'
 import { getTerrain, type Terrain } from './terrain'
 
@@ -8,6 +8,13 @@ type Point = { x: number; y: number }
 export const findPath = (start: Point, target: Point, objects: MapObject[], terrain: Terrain): Point[] | null => {
   const valid = (point: Point) => Math.abs(point.x) <= world.width / 2 && Math.abs(point.y) <= world.height / 2
     && getTerrain(point.x, point.y) === terrain
+  // Для далёких объектов пропускаем точную проверку пересечения с ромбом.
+  const obstacles = objects.map(object => {
+    const { x, y } = worldToScreen(object.x, object.y)
+    const dx = object.size * tileWidth / 2 + UNIT_RADIUS
+    const dy = object.size * tileHeight / 2 + UNIT_RADIUS
+    return { object, left: x - dx, right: x + dx, top: y - dy, bottom: y + dy }
+  })
   const clear = (from: Point, to: Point) => {
     if (!valid(from) || !valid(to)) return false
     const a = worldToScreen(from.x, from.y)
@@ -19,7 +26,10 @@ export const findPath = (start: Point, target: Point, objects: MapObject[], terr
       const world = screenToWorld(a.x + dx * i * 8 / length, a.y + dy * i * 8 / length)
       if (getTerrain(world.x, world.y) !== terrain) return false
     }
-    return objects.every(object => distanceToObject(a, b, object) >= UNIT_RADIUS - 0.01)
+    return obstacles.every(({ object, left, right, top, bottom }) =>
+      (a.x < left && b.x < left) || (a.x > right && b.x > right) ||
+      (a.y < top && b.y < top) || (a.y > bottom && b.y > bottom) ||
+      distanceToObject(a, b, object) >= UNIT_RADIUS - 0.01)
   }
   const distance = (a: Point, b: Point) => {
     const from = worldToScreen(a.x, a.y)
