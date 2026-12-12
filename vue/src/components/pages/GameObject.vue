@@ -12,7 +12,7 @@
   >
     <polygon
         :points="points"
-        fill="transparent"
+        fill="#13282030"
         :stroke="selected ? '#ffe08a' : 'none'"
         stroke-width="3"
     />
@@ -24,9 +24,11 @@
         :scale="scale"
         :color="groupColor(object.group)"
     />
-    <text pointer-events="none" :x="center.x" :y="labelY" text-anchor="middle" fill="#fff" font-size="11">
-      {{ object.health }}/{{ object.maxHealth }} HP
-    </text>
+    <g v-if="health || selected" pointer-events="none" :transform="`translate(${center.x - 30} ${labelY - 5})`">
+      <title>{{ object.health }}/{{ object.maxHealth }} HP</title>
+      <rect width="60" height="6" rx="2" fill="#1e2426" />
+      <rect x="1" y="1" :width="58 * object.health / object.maxHealth" height="4" rx="1" :fill="groupColor(object.group)" />
+    </g>
     <g v-if="object.kind === 'warehouse'" class="warehouse-stock" pointer-events="none"
         :transform="`translate(${center.x - stockWidth / 2} ${labelY + 4})`">
       <rect :width="stockWidth" height="19" rx="4" fill="#18271e" fill-opacity="0.9" />
@@ -50,6 +52,7 @@ import type { BuildingView } from '@/game/facing'
 
 const props = withDefaults(defineProps<{
   object: Building
+  health: boolean
   selected?: boolean
   view?: BuildingView
 }>(), { view: '0' })

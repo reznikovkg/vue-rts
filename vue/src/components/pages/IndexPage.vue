@@ -8,6 +8,8 @@
     <p>Выбери рабочего и нажми ПКМ по ресурсу. Рабочий сам доставит груз на склад и вернётся за новой партией. ЛКМ по своему рынку — обменять ресурсы.</p>
 
     <GameMap
+        :grid="grid || !!buildSize"
+        :axes="axes"
         @tick="nextFrame"
         @background-click="onBackgroundClick"
         @pointer-move="onPointerMove"
@@ -18,6 +20,7 @@
         <GameObject
             v-if="entity.kind === 'object' && entity.item.kind !== 'resource'"
             :object="entity.item"
+            :health="health"
             :selected="entity.item.id === selectedObject?.id"
             @select="selectObject(entity.item.id)"
             @target="queue => attack({ kind: 'object', id: entity.item.id }, queue)"
@@ -30,6 +33,7 @@
         <GameUnit
             v-else-if="entity.kind === 'unit'"
             :unit="entity.item"
+            :health="health"
             :move-event="events.find(event => event.unitId === entity.item.id)"
             :gather-elapsed="gathering.find(job => job.unitId === entity.item.id)?.elapsed"
             :queue="store.state.commandQueue.byUnit[entity.item.id]"
@@ -116,6 +120,9 @@ import { groupStores, totalStock, canAfford, buildingCost } from '@/game/economy
 import { type GatherEvent } from '@/game/resources'
 
 const store = useStore()
+const grid = ref(true)
+const axes = ref(false)
+const health = ref(true)
 const units = computed(() => store.state.game.units as Unit[])
 const objects = computed(() => store.state.game.objects as MapObject[])
 // Screen Y grows with world X + Y. Draw nearer models over distant ones.
