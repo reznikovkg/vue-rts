@@ -83,7 +83,7 @@
                 @build="startBuilding" />
 
     <div v-if="paused && winners === null" class="frame pause">Пауза</div>
-    <GameMenu v-if="dialog === 'menu'" :scenario="store.state.game.scenario" :scenario-index="scenarioIndex"
+    <GameMenu v-if="dialog === 'menu'" :scenario="store.state.game.scenario" :scenario-index="scenarioIndex" :victory="store.state.game.victory"
               v-model:grid="grid" v-model:health="health" v-model:speed="speed" v-model:axes="axes"
               @scenario="loadScenario" @close="dialog = null" />
     <DiplomacyPanel v-else-if="dialog === 'diplomacy'" :groups="groups"
@@ -97,10 +97,11 @@
     </GameDialog>
     <GameDialog v-else-if="winners !== null" class="finished" title="Игра окончена" @close="dialog = 'menu'">
       <p v-if="winners.length">
-        {{ winners.length > 1 ? 'Победил союз' : 'Победила нация' }}
+        {{ winners.length > 1 ? (store.state.game.victory.mode === 'economy' ? 'Победители' : 'Победил союз') : 'Победила нация' }}
         {{ winners.map(groupName).join(', ') }}{{ winners.includes(playerGroup) ? ' — это вы!' : '' }}
       </p>
-      <p v-else>Ничья. На карте никого не осталось.</p>
+      <p v-else>Ничья.</p>
+      <p>{{ objective(store.state.game.victory) }}</p>
       <div class="stats-table"><GameStats /></div>
       <div class="dialog-actions">
         <button @click="dialog = 'menu'">Меню</button>
@@ -112,6 +113,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, toRaw, watch } from 'vue'
+import { objective, type VictoryRule } from '@/game/victory'
 import { scenarios } from '@/game/scenarios'
 import { useStore } from 'vuex'
 import GameMap from '@/components/pages/GameMap.vue'
@@ -202,13 +204,13 @@ const changePlayer = (group: number) => {
   store.commit('game/setPlayerGroup', group)
 }
 
-const loadScenario = (index?: number) => {
+const loadScenario = (index?: number, rule?: VictoryRule) => {
   round.value++
   dialog.value = null
   mode.value = null
   buildSize.value = null
   store.commit('commandQueue/reset')
-  store.commit('game/loadScenario', index)
+  store.commit('game/loadScenario', rule && index !== undefined ? { index, rule } : index)
 }
 
 const onKeyDown = (event: KeyboardEvent) => {

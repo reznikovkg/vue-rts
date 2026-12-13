@@ -1,3 +1,4 @@
+import { defaultRule, validRule, type VictoryRule } from '@/game/victory'
 import { startingStock, groupStores, spend, unitCosts, buildingCost, exchangeQuote, type Exchange } from '@/game/economy'
 import type { ResourceStock } from '@/game/resources'
 import { Unit, type AttackEvent, type AttackTarget, type MoveEvent, type UnitRole } from '@/game/Unit'
@@ -34,6 +35,7 @@ type GameState = {
   aggressiveGroups: number[]
   aggressionTimer: number
   startGroupCount: number
+  victory: VictoryRule
   winners: number[] | null
   alliances: string[]
   diplomacyReply: string
@@ -126,18 +128,26 @@ const attackNearestEnemies = (state: GameState, delta: number) => {
   })
 }
 
-// Игра кончается, когда все выжившие нации — союзники друг другу.
 const checkGameEnd = (state: GameState) => {
-  const groups = aliveGroups(state)
-  if (state.startGroupCount < 2) return
-  if (groups.some(a => groups.some(b => isEnemy(state.alliances, a, b)))) return
+  if (state.winners !== null) return
+  const { mode, goldTarget } = state.victory
+  let groups: number[]
+  if (mode === 'economy') {
+    groups = Object.keys(state.reserves).map(Number).filter(group =>
+      groupStores(state.reserves[group], state.objects, group).reduce((sum, stock) => sum + stock.gold, 0) >= goldTarget)
+    if (!groups.length) return
+  } else {
+    if (state.startGroupCount < 2) return
+    groups = mode === 'units' ? [...new Set(state.units.map(unit => unit.group))] : aliveGroups(state)
+    if (groups.some(a => groups.some(b => isEnemy(state.alliances, a, b)))) return
+  }
   state.winners = groups
   state.events = []
   state.attacks = []
   state.gathering = []
 }
 
-const scenarioState = (scenario: Scenario) => {
+const scenarioState = (scenario: Scenario, victory = defaultRule()) => {
   activeMap.value = scenario.map
   const { units, objects } = createScenario(scenario)
   return {
@@ -151,13 +161,14 @@ const scenarioState = (scenario: Scenario) => {
     playerGroup: scenario.player ?? 1,
     paused: false,
     scenario,
+    victory: { ...victory },
     aggressiveGroups: scenario.aggressiveGroups,
     aggressionTimer: 0,
     startGroupCount: aliveGroups({ units, objects }).length,
+    stats: Object.fromEntries(aliveGroups({ units, objects }).map(group => [group, newStats()])) as Stats,
     winners: null,
     alliances: [] as string[],
     diplomacyReply: '',
-    stats: Object.fromEntries(aliveGroups({ units, objects }).map(group => [group, newStats()])) as Stats,
     selectedObjectId: null,
     nextObjectId: objects.length + 1,
     nextUnitId: units.length + 1,
@@ -226,8 +237,12 @@ export default {
   namespaced: true,
   state: (): GameState => scenarioState(scenarios[0]),
   mutations: {
-    loadScenario: (state: GameState, index?: number) => {
-      Object.assign(state, scenarioState(index === undefined ? state.scenario : scenarios[index]))
+    loadScenario: (state: GameState, launch?: number | { index: number; rule: VictoryRule }) => {
+      const index = typeof launch === 'number' ? launch : launch?.index
+      const rule = launch === undefined ? state.victory : typeof launch === 'number' ? defaultRule() : launch.rule
+      if (!validRule(rule)) return
+      Object.assign(state, scenarioState(index === undefined ? state.scenario : scenarios[index], rule))
+      checkGameEnd(state)
     },
     selectUnits: (state: GameState, ids: number[]) => {
       state.units.forEach(unit => unit.selected = ids.includes(unit.id))
@@ -268,7 +283,7 @@ export default {
     },
     spawnUnit: (state: GameState, { objectId, role }: { objectId: number; role: UnitRole }) => {
       const object = state.objects.find(object => object.id === objectId)
-      if (object?.kind !== 'building' || object.group !== state.playerGroup) return
+      if (state.winners !== null || object?.kind !== 'building' || object.group !== state.playerGroup) return
       const reserved = state.events.map(event => ({ x: event.x, y: event.y, radius: UNIT_RADIUS }))
       const point = findFreePosition(object.x, object.y, state.units, state.objects, [], reserved,
         (x, y) => getTerrain(x, y) === 'land')
@@ -277,6 +292,7 @@ export default {
     },
     stopUnits,
     destroyUnits: (state: GameState, ids: number[]) => {
+      if (state.winners !== null) return
       state.units = state.units.filter(unit => !ids.includes(unit.id))
       stopUnits(state, ids)
       checkGameEnd(state)
@@ -326,9 +342,10 @@ export default {
       if (!quote || !Number.isSafeInteger(reserve[trade.to] + quote.received)) return
       if (!spend(groupStores(reserve, state.objects, group), { [trade.from]: trade.amount })) return
       reserve[trade.to] += quote.received
+      checkGameEnd(state)
     },
     placeBuilding: (state: GameState, building: { x: number; y: number; size: number; kind?: Building['kind'] }) => {
-      if (!canPlaceObject(building, state.units, state.objects)) return
+      if (state.winners !== null || !canPlaceObject(building, state.units, state.objects)) return
       if (!Number.isInteger(building.size) || building.size < 1 || building.size > 4) return
       if (!spend(groupStores(state.reserves[state.playerGroup], state.objects, state.playerGroup), buildingCost(building.size, building.kind))) return
       const health = 150 * building.size

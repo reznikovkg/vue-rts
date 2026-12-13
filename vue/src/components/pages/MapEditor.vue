@@ -1,6 +1,7 @@
 <template>
   <main class="editor">
     <header><h1>Редактор карты</h1><RouterLink to="/">К игре</RouterLink></header>
+    <VictorySettings v-model="launchRule" />
     <template v-if="!draft">
       <form class="bar" @submit.prevent="create">
         <label>Секций на сторону <input v-model.number="size" type="number" min="1" max="80" required></label>
@@ -11,7 +12,7 @@
         <div v-for="item in library" :key="item.id" class="bar">
           <strong>{{ item.name }}</strong><span>{{ item.size }} × {{ item.size }}</span>
           <button @click="openDraft(item)">Редактировать</button>
-          <button @click="launch(item)">Запустить</button>
+          <button :disabled="!validRule(launchRule)" @click="launch(item)">Запустить</button>
           <button @click="remove(item)">Удалить</button>
         </div>
       </section>
@@ -21,7 +22,7 @@
         <label>Название <input v-model.trim="draft.name" maxlength="80"></label>
         <strong>{{ draft.size }} × {{ draft.size }}</strong>
         <button @click="save(false)">Сохранить</button>
-        <button @click="save(true)">Сохранить и играть</button>
+        <button :disabled="!validRule(launchRule)" @click="save(true)">Сохранить и играть</button>
         <button @click="close">К списку карт</button>
       </div>
       <div class="layout">
@@ -102,6 +103,10 @@ import { roleNames } from '@/game/Unit'
 import { scenarios, refreshScenarios } from '@/game/scenarios'
 import { pieces, isBuildingKind, footprint, newDraft, readDrafts, writeDraft, deleteDraft, stockValid, type Draft, type Placement, type Piece } from '@/game/editor'
 
+import VictorySettings from './VictorySettings.vue'
+import { defaultRule, validRule } from '@/game/victory'
+
+const launchRule = ref(defaultRule())
 const router = useRouter()
 const store = useStore()
 const draft = ref<Draft | null>(null)
@@ -276,7 +281,7 @@ function launch(item: Draft) {
   refreshScenarios(library.value)
   const index = scenarios.length - library.value.length + library.value.findIndex(d => d.id === item.id)
   store.commit('commandQueue/reset')
-  store.commit('game/loadScenario', index)
+  store.commit('game/loadScenario', { index, rule: launchRule.value })
   router.push('/')
 }
 </script>
