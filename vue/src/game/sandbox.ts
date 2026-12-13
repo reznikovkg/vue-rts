@@ -19,7 +19,7 @@ const deposit = (resource: ResourceType, x: number, y: number, remaining: number
 
 export const sandbox: Scenario = {
   name: 'Песочница',
-  description: 'Девять наций, озеро и река с тремя переправами. Войска ждут ваших приказов.',
+  description: 'Пять наций, озеро и река с тремя переправами. Войска ждут ваших приказов.',
   map: { size, water, bridges },
   aggressiveGroups: [],
   units: [
@@ -48,21 +48,30 @@ export const sandbox: Scenario = {
   ],
 }
 
-// Базы соседей по периметру. У каждой есть отряд, рабочий, склад и все четыре ресурса.
-const camps = [
-  { group: 2, x: -1120, y: -1120 },
+// Четыре базы вокруг игрока. В углах карты остаются нейтральные ресурсы.
+const sites = [
+  { group: 2, x: -1120, y: 0 },
   { group: 3, x: 0, y: -1120 },
-  { group: 4, x: 1120, y: -1120 },
-  { group: 5, x: -1120, y: 0 },
-  { group: 6, x: -1120, y: 1120 },
-  { group: 7, x: 0, y: 1120 },
-  { group: 8, x: 1120, y: 1120 },
-  { group: 9, x: 1120, y: 0 },
+  { group: 4, x: 0, y: 1120 },
+  { group: 5, x: 1120, y: 0 },
+  { x: -1120, y: -1120 },
+  { x: 1120, y: -1120 },
+  { x: -1120, y: 1120 },
+  { x: 1120, y: 1120 },
 ]
 
-for (const { group, x, y } of camps) {
+for (const { group, x, y } of sites) {
   const dx = x > 0 ? -1 : 1
   const dy = y > 0 ? -1 : 1
+  sandbox.objects.push(
+    deposit('forest', x + dx * 60, y - dy * 260, 45),
+    deposit('forest', x - dx * 60, y - dy * 300, 40),
+    deposit('stone', x - dx * 260, y - dy * 140, 50),
+    deposit('ore', x - dx * 220, y + dy * 100, 40),
+    deposit('gold', x + dx * 260, y + dy * 260, 35),
+  )
+
+  if (!group) continue
   sandbox.units.push(
     { group, x: x + dx * 100, y: y + dy * 100 },
     { group, x: x - dx * 60, y: y + dy * 140, role: 'archer' },
@@ -71,10 +80,5 @@ for (const { group, x, y } of camps) {
   sandbox.objects.push(
     { group, x, y, size: 2 },
     { group, x: x + dx * 200, y: y - dy * 40, size: 2, kind: 'warehouse' },
-    deposit('forest', x + dx * 60, y - dy * 260, 45),
-    deposit('forest', x - dx * 60, y - dy * 300, 40),
-    deposit('stone', x - dx * 260, y - dy * 140, 50),
-    deposit('ore', x - dx * 220, y + dy * 100, 40),
-    deposit('gold', x + dx * 260, y + dy * 260, 35),
   )
 }

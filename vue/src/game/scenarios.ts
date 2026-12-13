@@ -84,17 +84,17 @@ const presets: Scenario[] = [
   },
   {
     name: 'Мир наций',
-    description: 'Шесть наций разной силы. Нажмите P, чтобы заключить союзы до начала боёв.',
+    description: 'Пять наций разной силы. Нажмите P, чтобы заключить союзы до начала боёв.',
     units: [
       ...squad(-880, -700, 1, 4), ...squad(-30, -760, 2, 6), ...squad(820, -700, 3, 3),
-      ...squad(-880, 580, 4, 2), ...squad(-30, 640, 5, 5), ...squad(820, 580, 6, 3),
+      ...squad(-880, 580, 4, 2), ...squad(820, 580, 5, 5),
     ],
     objects: [
       { x: -1000, y: -800, size: 2, group: 1 }, { x: 0, y: -900, size: 2, group: 2 },
       { x: 1000, y: -800, size: 2, group: 3 }, { x: -1000, y: 800, size: 2, group: 4 },
-      { x: 0, y: 800, size: 2, group: 5 }, { x: 1000, y: 800, size: 2, group: 6 },
+      { x: 1000, y: 800, size: 2, group: 5 },
     ],
-    aggressiveGroups: [2, 3, 4, 5, 6],
+    aggressiveGroups: [2, 3, 4, 5],
   },
 ]
 

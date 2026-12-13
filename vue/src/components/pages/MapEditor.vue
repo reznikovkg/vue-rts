@@ -58,7 +58,8 @@
                 <input v-model.number="side.stock[key]" type="number" min="0">
               </label>
             </details>
-            <button @click="draft.sides.push({ stock: startingStock(), aggressive: true })">Добавить нацию</button>
+            <button v-if="draft.sides.length < nationCount"
+                    @click="draft.sides.push({ stock: startingStock(), aggressive: true })">Добавить нацию</button>
           </fieldset>
         </aside>
         <div class="scroll"><div class="grid" :class="{ drawing: terrainBrush }"
@@ -94,7 +95,7 @@
 import { computed, ref } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useStore } from 'vuex'
-import { groupColor, groupName } from '@/game/groups'
+import { groupColor, groupName, nationCount } from '@/game/groups'
 import { resourceNames } from '@/game/resources'
 import { startingStock } from '@/game/economy'
 import { roleNames } from '@/game/Unit'

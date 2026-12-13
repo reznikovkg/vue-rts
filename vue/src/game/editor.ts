@@ -49,8 +49,30 @@ export const toScenario = (d: Draft): Scenario => {
 }
 
 export const stockValid = (s: ResourceStock) => resourceTypes.every(k => Number.isSafeInteger(s[k]) && s[k] >= 0)
-const storageKey = 'vue-rts.editor.v1'
-export const readDrafts = (): Draft[] => JSON.parse(localStorage.getItem(storageKey) ?? '[]')
+const storageKey = 'vue-rts.editor.v2'
+
+// В старых картах «Армяне» были девятой нацией. Ресурсы не принадлежат игрокам.
+const migrateDraft = (draft: Draft): Draft => {
+  const oldIds = [1, 2, 3, 4, 9].filter(id => id <= draft.sides.length)
+  const newId = (id: number) => oldIds.indexOf(id) + 1
+  const placements = draft.placements
+    .filter(p => p.kind in resourceNames || oldIds.includes(p.group))
+    .map(p => ({ ...p, group: newId(p.group) || 1 }))
+  return {
+    ...draft,
+    placements,
+    sides: oldIds.map(id => draft.sides[id - 1]),
+    player: newId(draft.player) || 1,
+  }
+}
+
+export const readDrafts = (): Draft[] => {
+  const saved = localStorage.getItem(storageKey)
+  if (saved !== null) return JSON.parse(saved)
+  const oldDrafts: Draft[] = JSON.parse(localStorage.getItem('vue-rts.editor.v1') ?? '[]')
+  return oldDrafts.map(migrateDraft)
+}
+
 export const deleteDraft = (id: string) => {
   const remaining = readDrafts().filter(draft => draft.id !== id)
   localStorage.setItem(storageKey, JSON.stringify(remaining))
