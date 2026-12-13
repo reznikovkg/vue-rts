@@ -5,7 +5,7 @@
   <aside class="frame mini" :class="{ expanded }">
     <header>
       <HudIcon name="map" />
-      <h2>{{ game.scenario.name }}</h2>
+      <h2>{{ store.state.game.scenario.name }}</h2>
       <button class="plain" @click="emit('reset')" title="Вернуть камеру в центр" aria-label="Вернуть камеру в центр">
         <HudIcon name="target" />
       </button>
@@ -18,12 +18,13 @@
       </g>
       <rect v-for="bridge in activeMap?.bridges" :key="bridge.y" :x="bridge.x - 2 * gridSize" :y="bridge.y - gridSize"
             :width="4 * gridSize" :height="2 * gridSize" fill="#cfaa71" />
-      <g v-for="object in objects" :key="object.id">
+      <g :transform="inverse" pointer-events="none"><path :d="fog[0]" fill="#1b2530"/><path :d="fog[1]" fill="#141e27" opacity=".58"/></g>
+      <g v-for="{ item: object, remembered } in objects" :key="object.id" :opacity="remembered ? .5 : 1">
         <circle v-if="object.kind === 'resource'" :cx="object.x" :cy="object.y" :r="dot * 0.6" fill="#ece1c7" />
         <rect v-else :x="object.x - dot" :y="object.y - dot" :width="dot * 2" :height="dot * 2"
               stroke="#1b2a25" :stroke-width="dot / 4" :fill="groupColor(object.group)" />
       </g>
-      <circle v-for="unit in units" :key="unit.id" :cx="unit.x" :cy="unit.y" :r="dot * .7"
+      <circle v-for="{ item: unit } in units" :key="unit.id" :cx="unit.x" :cy="unit.y" :r="dot * .7"
               :fill="groupColor(unit.group)" :stroke="unit.selected ? '#fff' : '#18222d'" :stroke-width="dot / 5" />
       <polygon :points="visible" fill="#fff5c01a" stroke="#fff9dc" stroke-width="1.5" vector-effect="non-scaling-stroke" />
     </svg>
@@ -33,19 +34,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useStore } from 'vuex'
+import type { MapEntity } from '@/game/vision'
 import { activeMap, gridSize, screenToWorld, world, worldToScreen } from '@/game/map'
 import { waterPath } from '@/game/terrain'
 import { groupColor } from '@/game/groups'
-import type { MapObject } from '@/game/occupancy'
-import type { Unit } from '@/game/Unit'
 import HudIcon from './HudIcon.vue'
 
-const props = defineProps<{ x: number; y: number; width: number; height: number }>()
-const emit = defineEmits<{ pan: [x: number, y: number]; reset: [] }>()
 const store = useStore()
-const game = computed(() => store.state.game)
-const objects = computed(() => game.value.objects as MapObject[])
-const units = computed(() => game.value.units as Unit[])
+const props = defineProps<{ entities: MapEntity[]; fog: string[]; x: number; y: number; width: number; height: number }>()
+const emit = defineEmits<{ pan: [x: number, y: number]; reset: [] }>()
+const objects = computed(() => props.entities.filter((e): e is Extract<MapEntity, { kind: 'object' }> => e.kind === 'object'))
+const units = computed(() => props.entities.filter((e): e is Extract<MapEntity, { kind: 'unit' }> => e.kind === 'unit'))
 const expanded = ref(false)
 const dot = computed(() => world.width / 60)
 const a = screenToWorld(1, 0)

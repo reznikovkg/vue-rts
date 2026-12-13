@@ -84,16 +84,18 @@
         <text :x="yLabel.x" :y="yLabel.y" dx="-8" dy="-8" text-anchor="end">+Y</text>
       </g>
 
+      <g class="fog" pointer-events="none"><path :d="fog[0]" fill="#1b2530" stroke="#1b2530" stroke-width=".6"/><path :d="fog[1]" fill="#141e27" opacity=".58"/></g>
       <slot />
     </svg>
     <div v-if="isSelecting" class="selection-box" :style="selectionStyle" />
   </div>
-  <MiniMap :x="cameraX" :y="cameraY" :width="width / zoom" :height="height / zoom"
+  <MiniMap :entities="entities" :fog="fog" :x="cameraX" :y="cameraY" :width="width / zoom" :height="height / zoom"
            @pan="pan" @reset="reset" />
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import type { MapEntity } from '@/game/vision'
 import MiniMap from './MiniMap.vue'
 import {
   activeMap,
@@ -108,7 +110,7 @@ import {
 } from '@/game/map'
 import { waterPath } from '@/game/terrain'
 
-const props = defineProps<{ cursor: string; grid: boolean; axes: boolean; speed: number; locked: boolean }>()
+const props = defineProps<{ entities: MapEntity[]; fog: string[]; startCenter: { x: number; y: number }; cursor: string; grid: boolean; axes: boolean; speed: number; locked: boolean }>()
 const bridges = computed(() => activeMap.value?.bridges?.map(p => worldToScreen(p.x, p.y)))
 const grass = [
   [15, 47, .9], [28, 54, .52], [82, 176, 1.1], [136, 166, .55], [116, 22, .58],
@@ -152,8 +154,8 @@ const onContextMenu = (event: MouseEvent) => {
   )
 }
 
-const cameraX = ref(0)
-const cameraY = ref(0)
+const cameraX = ref(props.startCenter.x)
+const cameraY = ref(props.startCenter.y)
 const viewport = ref<HTMLElement>()
 const width = ref(0)
 const height = ref(0)

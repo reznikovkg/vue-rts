@@ -8,6 +8,7 @@ export type UnitRole = 'fighter' | 'archer' | 'worker'
 export const roleNames: Record<UnitRole, string> = { fighter: 'Мечник', archer: 'Лучник', worker: 'Рабочий' }
 
 export type MoveEvent = {
+    scouting?: boolean
     unitId: number
     x: number
     y: number

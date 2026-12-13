@@ -1,10 +1,10 @@
 <template>
   <g
       class="building"
-      role="button"
+      :role="remembered ? 'img' : 'button'"
       :aria-label="buildingNames[object.kind]"
       :aria-pressed="selected"
-      tabindex="0"
+      :tabindex="remembered ? undefined : 0"
       @click.stop="emit('select')"
       @contextmenu.stop.prevent="emit('target', $event.shiftKey)"
       @keydown.enter.stop.prevent="emit('select')"
@@ -24,13 +24,13 @@
         :scale="scale"
         :color="groupColor(object.group)"
     />
-    <g v-if="health || selected" pointer-events="none" :transform="`translate(${center.x - 30} ${labelY - 5})`">
-      <title>{{ object.health }}/{{ object.maxHealth }} HP</title>
+    <g v-if="!remembered && (health || selected)" pointer-events="none" :transform="`translate(${center.x - 30} ${labelY - 5})`">
+      <title v-if="!remembered">{{ object.health }}/{{ object.maxHealth }} HP</title>
       <rect width="60" height="7" rx="2" fill="#1e2426" />
       <rect x="1" y="1" :width="58 * object.health / object.maxHealth" height="5" rx="1" :fill="groupColor(object.group)" />
       <rect x="1" y="1" width="58" height="5" rx="1" fill="url(#hp-gloss)" />
     </g>
-    <g v-if="object.kind === 'warehouse'" class="warehouse-stock" pointer-events="none"
+    <g v-if="!remembered && object.kind === 'warehouse'" class="warehouse-stock" pointer-events="none"
         :transform="`translate(${center.x - stockWidth / 2} ${labelY + 4})`">
       <rect :width="stockWidth" height="19" rx="4" fill="#18271e" fill-opacity="0.9" />
       <g v-for="(type, index) in resourceTypes" :key="type" :transform="`translate(${index * slotWidth} 0)`">
@@ -52,6 +52,7 @@ import { tileWidth, worldToScreen } from '@/game/map'
 import type { BuildingView } from '@/game/facing'
 
 const props = withDefaults(defineProps<{
+  remembered?: boolean
   object: Building
   health: boolean
   selected?: boolean

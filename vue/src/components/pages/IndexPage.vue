@@ -2,6 +2,7 @@
   <main class="rts" aria-label="Игровое поле">
     <GameMap
         :key="round"
+        :entities="visibleEntities" :fog="fog" :start-center="startCenter"
         :cursor="fieldCursor"
         :grid="grid || !!buildSize"
         :axes="axes"
@@ -14,10 +15,11 @@
         @select-area="selectArea"
         @command="onCommand"
     >
-      <g v-for="entity in visibleEntities" :key="`${entity.kind}-${entity.item.id}`" :data-cursor="targetCursor(entity.item)">
+      <g v-for="entity in visibleEntities" :key="`${entity.kind}-${entity.item.id}`" :data-cursor="entity.remembered ? undefined : targetCursor(entity.item)"
+         :class="{ remembered: entity.remembered }">
         <GameObject
             v-if="entity.kind === 'object' && entity.item.kind !== 'resource'"
-            :object="entity.item"
+            :object="entity.item" :remembered="entity.remembered"
             :health="health"
             :selected="entity.item.id === selectedObject?.id"
             @select="selectObject(entity.item.id)"
@@ -25,7 +27,7 @@
         />
         <GameResource
             v-else-if="entity.kind === 'object' && entity.item.kind === 'resource'"
-            :node="entity.item"
+            :node="entity.item" :remembered="entity.remembered"
             @gather="gather(entity.item.id)"
             @select="mode === 'gather' && gather(entity.item.id)"
         />
@@ -33,9 +35,9 @@
             v-else-if="entity.kind === 'unit'"
             :unit="entity.item"
             :health="health"
-            :move-event="events.find(event => event.unitId === entity.item.id)"
+            :move-event="entity.item.group === playerGroup ? events.find(event => event.unitId === entity.item.id) : undefined"
             :gather-elapsed="gathering.find(job => job.unitId === entity.item.id)?.elapsed"
-            :queue="store.state.commandQueue.byUnit[entity.item.id]"
+            :queue="entity.item.group === playerGroup ? store.state.commandQueue.byUnit[entity.item.id] : undefined"
             @select="additive => selectUnit(entity.item.id, additive)"
             @target="queue => attack({ kind: 'unit', id: entity.item.id }, queue)"
         />
@@ -113,6 +115,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, toRaw, watch } from 'vue'
+import { fogPaths, knownEntities, inSight, type Sight } from '@/game/vision'
 import { objective, type VictoryRule } from '@/game/victory'
 import { scenarios } from '@/game/scenarios'
 import { useStore } from 'vuex'
@@ -147,11 +150,9 @@ const speed = ref(600)
 const mode = ref<Order | null>(null)
 const units = computed(() => store.state.game.units as Unit[])
 const objects = computed(() => store.state.game.objects as MapObject[])
-// Screen Y grows with world X + Y. Draw nearer models over distant ones.
-const visibleEntities = computed(() => [
-  ...objects.value.map(item => ({ kind: 'object' as const, item })),
-  ...units.value.map(item => ({ kind: 'unit' as const, item })),
-].sort((a, b) => (a.item.x + a.item.y) - (b.item.x + b.item.y)))
+const sight = computed(() => store.state.game.vision[playerGroup.value] as Sight)
+const fog = computed(() => fogPaths(sight.value.tiles))
+const visibleEntities = computed(() => knownEntities(sight.value, units.value, objects.value))
 const events = computed(() => store.state.game.events as MoveEvent[])
 const attacks = computed(() => store.state.game.attacks as AttackEvent[])
 const gathering = computed(() => store.state.game.gathering as GatherEvent[])
@@ -159,17 +160,27 @@ const busyIds = () => new Set([...events.value, ...attacks.value, ...gathering.v
 const paused = computed(() => store.state.game.paused as boolean)
 const winners = computed(() => store.state.game.winners as number[] | null)
 const playerGroup = computed(() => store.state.game.playerGroup as number)
+const nationCenter = () => {
+  const first = units.value.find(item => item.group === playerGroup.value) ??
+    objects.value.find(item => item.kind !== 'resource' && item.group === playerGroup.value)
+  return first ? worldToScreen(first.x, first.y) : { x: 0, y: 0 }
+}
+const startCenter = ref(nationCenter())
+watch([playerGroup, () => store.state.game.vision], () => {
+  startCenter.value = nationCenter()
+  round.value++
+})
 const stock = computed(() => totalStock(groupStores(store.state.game.reserves[playerGroup.value], objects.value, playerGroup.value)))
 const groups = computed(() => [...new Set([
   ...Object.keys(store.state.game.reserves).map(Number),
   ...units.value.map(unit => unit.group),
   ...objects.value.flatMap(object => object.kind === 'resource' ? [] : [object.group]),
 ])].sort((a, b) => a - b))
-const selection = computed(() => units.value.filter(unit => unit.selected))
+const selection = computed(() => units.value.filter(unit => unit.selected && inSight(sight.value, unit)))
 // Чужой юнит виден в HUD, но не попадает в приказы и очереди игрока.
 const selectedUnits = computed(() => selection.value.filter(unit => unit.group === playerGroup.value))
 const selectedObject = computed(() => objects.value.find((object): object is Building =>
-  object.kind !== 'resource' && object.id === store.state.game.selectedObjectId))
+  object.kind !== 'resource' && object.id === store.state.game.selectedObjectId && inSight(sight.value, object)))
 
 const nextFrame = (delta: number) => {
   if (dialog.value || winners.value !== null || paused.value) return
@@ -205,7 +216,6 @@ const changePlayer = (group: number) => {
 }
 
 const loadScenario = (index?: number, rule?: VictoryRule) => {
-  round.value++
   dialog.value = null
   mode.value = null
   buildSize.value = null
@@ -264,7 +274,7 @@ const ghost = computed(() => buildSize.value && pointer.value
 const ghostPoints = computed(() => ghost.value
   ? objectCorners(ghost.value).map(point => `${point.x},${point.y}`).join(' ')
   : '')
-const ghostValid = computed(() => !!ghost.value && canAfford(stock.value, buildingCost(ghost.value.size, buildKind.value)) && canPlaceObject(ghost.value, units.value, objects.value))
+const ghostValid = computed(() => !!ghost.value && inSight(sight.value, ghost.value, true) && canAfford(stock.value, buildingCost(ghost.value.size, buildKind.value)) && canPlaceObject(ghost.value, units.value, objects.value))
 
 const onPointerMove = (x: number, y: number) => {
   if (buildSize.value) pointer.value = { x, y }
@@ -435,6 +445,7 @@ const onCommand = (x: number, y: number, queue: boolean) => {
 
 <style lang="scss" src="@/assets/hud.scss"></style>
 <style scoped lang="scss">
+.remembered { opacity: .6; filter: grayscale(.85); pointer-events: none; }
 .rts {
   --tray: clamp(143px, 17dvh, 174px);
   --tray-top: calc(var(--tray) + var(--gutter) + 10px);

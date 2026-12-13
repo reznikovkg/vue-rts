@@ -1,3 +1,4 @@
+import { createVision, updateSight, inSight, unknown, type NationSight } from '@/game/vision'
 import { defaultRule, validRule, type VictoryRule } from '@/game/victory'
 import { startingStock, groupStores, spend, unitCosts, buildingCost, exchangeQuote, type Exchange } from '@/game/economy'
 import type { ResourceStock } from '@/game/resources'
@@ -12,7 +13,7 @@ import {
   type Building,
   type MapObject,
 } from '@/game/occupancy'
-import { activeMap, worldToScreen, screenToWorld } from '@/game/map'
+import { gridSize, world, activeMap, worldToScreen, screenToWorld } from '@/game/map'
 import { getTerrain } from '@/game/terrain'
 import { findPath } from '@/game/pathfinding'
 import { scenarios, createScenario, type Scenario } from '@/game/scenarios'
@@ -23,6 +24,7 @@ import { groupName } from '@/game/groups'
 import { newStats, statsOf, type Stats } from '@/game/stats'
 
 type GameState = {
+  vision: NationSight
   reserves: Record<number, ResourceStock>
   units: Unit[]
   objects: MapObject[]
@@ -104,15 +106,16 @@ const attackNearestEnemies = (state: GameState, delta: number) => {
   if (state.aggressionTimer < AGGRESSION_INTERVAL) return
   state.aggressionTimer = 0
 
-  const busy = new Set([...state.events, ...state.attacks, ...state.gathering].map(event => event.unitId))
+  const busy = new Set([...state.events.filter(move => !move.scouting), ...state.attacks, ...state.gathering].map(event => event.unitId))
   state.units.forEach(unit => {
     if (unit.role === 'worker' || busy.has(unit.id) || !state.aggressiveGroups.includes(unit.group)) return
     const point = worldToScreen(unit.x, unit.y)
+    const sight = state.vision[unit.group]
     const candidates = [
       ...state.units.map(other => ({ kind: 'unit' as const, place: other })),
       ...state.objects.filter((object): object is Building => object.kind !== 'resource')
         .map(object => ({ kind: 'object' as const, place: object })),
-    ].filter(candidate => isEnemy(state.alliances, unit.group, candidate.place.group))
+    ].filter(candidate => isEnemy(state.alliances, unit.group, candidate.place.group) && inSight(sight, candidate.place))
 
     let nearest: AttackTarget | null = null
     let nearestDistance = Infinity
@@ -124,7 +127,22 @@ const attackNearestEnemies = (state: GameState, delta: number) => {
         nearest = { kind, id: place.id }
       }
     }
-    if (nearest) state.attacks.push({ unitId: unit.id, target: nearest, cooldown: 0 })
+    if (nearest) {
+      state.events = state.events.filter(move => move.unitId !== unit.id)
+      state.attacks.push({ unitId: unit.id, target: nearest, cooldown: 0 })
+    } else if (!state.events.some(move => move.unitId === unit.id)) {
+      // Aggressive armies scout the scenario's starting positions without tracking hidden units.
+      const destinations = state.scenario.units.filter(start => isEnemy(state.alliances, unit.group, start.group))
+      const destination = destinations.find(start => {
+        const col = Math.floor((start.x + world.width / 2) / gridSize)
+        const row = Math.floor((start.y + world.height / 2) / gridSize)
+        return sight.tiles[row * world.width / gridSize + col] === unknown
+      })
+      if (destination) {
+        const [move] = planMoves(state, [{ unitId: unit.id, x: destination.x, y: destination.y }])
+        if (move) move.scouting = true
+      }
+    }
   })
 }
 
@@ -150,7 +168,9 @@ const checkGameEnd = (state: GameState) => {
 const scenarioState = (scenario: Scenario, victory = defaultRule()) => {
   activeMap.value = scenario.map
   const { units, objects } = createScenario(scenario)
+  const nations = [...new Set([scenario.player ?? 1, ...aliveGroups({ units, objects }), ...Object.keys(scenario.reserves ?? {}).map(Number)])]
   return {
+    vision: createVision(nations, units, objects),
     reserves: scenario.reserves ? Object.fromEntries(Object.entries(scenario.reserves).map(([group, stock]) => [group, { ...stock }]))
       : Object.fromEntries(aliveGroups({ units, objects }).map(group => [group, startingStock()])),
     units,
@@ -165,7 +185,7 @@ const scenarioState = (scenario: Scenario, victory = defaultRule()) => {
     aggressiveGroups: scenario.aggressiveGroups,
     aggressionTimer: 0,
     startGroupCount: aliveGroups({ units, objects }).length,
-    stats: Object.fromEntries(aliveGroups({ units, objects }).map(group => [group, newStats()])) as Stats,
+    stats: Object.fromEntries(nations.map(group => [group, newStats()])) as Stats,
     winners: null,
     alliances: [] as string[],
     diplomacyReply: '',
@@ -194,7 +214,7 @@ const updateAttacks = (state: GameState, delta: number) => {
     const unit = state.units.find(unit => unit.id === attack.unitId)
     const place = findTarget(state, attack.target)
     const move = state.events.find(event => event.unitId === attack.unitId)
-    if (!unit || !place || place.health <= 0 || !isEnemy(state.alliances, unit.group, place.group)) {
+    if (!unit || !place || place.health <= 0 || !inSight(state.vision[unit.group], place) || !isEnemy(state.alliances, unit.group, place.group)) {
       if (move) state.events = state.events.filter(event => event !== move)
       return false
     }
@@ -245,7 +265,7 @@ export default {
       checkGameEnd(state)
     },
     selectUnits: (state: GameState, ids: number[]) => {
-      state.units.forEach(unit => unit.selected = ids.includes(unit.id))
+      state.units.forEach(unit => unit.selected = ids.includes(unit.id) && inSight(state.vision[state.playerGroup], unit))
       state.selectedObjectId = null
     },
     setPaused: (state: GameState, paused: boolean) => {
@@ -279,7 +299,8 @@ export default {
     },
     selectObject: (state: GameState, id: number) => {
       state.units.forEach(unit => unit.selected = false)
-      state.selectedObjectId = id
+      const object = state.objects.find(item => item.id === id)
+      state.selectedObjectId = object && inSight(state.vision[state.playerGroup], object) ? id : null
     },
     spawnUnit: (state: GameState, { objectId, role }: { objectId: number; role: UnitRole }) => {
       const object = state.objects.find(object => object.id === objectId)
@@ -289,19 +310,21 @@ export default {
         (x, y) => getTerrain(x, y) === 'land')
       if (!point || !spend(groupStores(state.reserves[object.group], state.objects, object.group), unitCosts[role])) return
       state.units.push(new Unit(state.nextUnitId++, point.x, point.y, role === 'worker' ? 120 : 140, 'land', object.group, role))
+      updateSight(state)
     },
     stopUnits,
     destroyUnits: (state: GameState, ids: number[]) => {
       if (state.winners !== null) return
       state.units = state.units.filter(unit => !ids.includes(unit.id))
       stopUnits(state, ids)
+      updateSight(state)
       checkGameEnd(state)
     },
     attack: (state: GameState, { unitIds, target }: { unitIds: number[]; target: AttackTarget }) => {
       const place = findTarget(state, target)
       if (!place) return
       const attackers = state.units
-        .filter(unit => unit.role !== 'worker' && unitIds.includes(unit.id) && isEnemy(state.alliances, unit.group, place.group))
+        .filter(unit => unit.role !== 'worker' && unitIds.includes(unit.id) && inSight(state.vision[unit.group], place) && isEnemy(state.alliances, unit.group, place.group))
         .map(unit => unit.id)
       state.attacks = state.attacks.filter(attack => !attackers.includes(attack.unitId))
       state.events = state.events.filter(event => !attackers.includes(event.unitId))
@@ -318,7 +341,7 @@ export default {
     gather: (state: GameState, { unitIds, targetId }: { unitIds: number[]; targetId: number }) => {
       if (state.winners !== null) return
       const target = state.objects.find(object => object.id === targetId)
-      if (target?.kind !== 'resource' && target?.kind !== 'warehouse') return
+      if (!target || !inSight(state.vision[state.playerGroup], target) || (target.kind !== 'resource' && target.kind !== 'warehouse')) return
       const workers = state.units.filter(unit => unitIds.includes(unit.id)
         && unit.role === 'worker' && unit.group === state.playerGroup
         && (target.kind === 'resource' || (target.group === unit.group && unit.cargo)))
@@ -345,7 +368,7 @@ export default {
       checkGameEnd(state)
     },
     placeBuilding: (state: GameState, building: { x: number; y: number; size: number; kind?: Building['kind'] }) => {
-      if (state.winners !== null || !canPlaceObject(building, state.units, state.objects)) return
+      if (state.winners !== null || !inSight(state.vision[state.playerGroup], building, true) || !canPlaceObject(building, state.units, state.objects)) return
       if (!Number.isInteger(building.size) || building.size < 1 || building.size > 4) return
       if (!spend(groupStores(state.reserves[state.playerGroup], state.objects, state.playerGroup), buildingCost(building.size, building.kind))) return
       const health = 150 * building.size
@@ -353,6 +376,7 @@ export default {
       state.objects.push(building.kind === 'warehouse'
         ? { ...object, kind: 'warehouse', stock: emptyStock() }
         : { ...object, kind: building.kind ?? 'building' })
+      updateSight(state, true)
       planMoves(state, state.events.map(({ unitId, x, y }) => ({ unitId, x, y })))
     },
     nextFrame: (state: GameState, delta: number) => {
@@ -369,10 +393,19 @@ export default {
         if (status === 'arrived' && event.waypoints) event.waypoints.shift()
         return status !== 'arrived' || !!event.waypoints?.length
       })
+      updateSight(state)
       attackNearestEnemies(state, delta)
       updateAttacks(state, delta)
+      const entityCount = state.units.length + state.objects.length
       removeDead(state)
       updateGathering(state, delta)
+      if (entityCount !== state.units.length + state.objects.length) updateSight(state, true)
+      const sight = state.vision[state.playerGroup]
+      for (const unit of state.units) if (unit.selected && !inSight(sight, unit)) unit.selected = false
+      if (state.selectedObjectId !== null) {
+        const selected = state.objects.find(item => item.id === state.selectedObjectId)
+        if (!selected || !inSight(sight, selected)) state.selectedObjectId = null
+      }
       checkGameEnd(state)
     },
   },
