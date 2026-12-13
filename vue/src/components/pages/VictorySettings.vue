@@ -1,12 +1,12 @@
 <template>
   <div class="victory-settings">
-    <label>Условие победы
+    <label class="victory-settings__label">Условие победы
       <select v-model="rule.mode">
         <option v-for="(label, mode) in modeNames" :key="mode" :value="mode">{{ label }}</option>
       </select>
     </label>
-    <label v-if="rule.mode === 'economy'">Цель в золоте
-      <input v-model.number="rule.goldTarget" type="number" min="1" step="1" required>
+    <label class="victory-settings__label" v-if="rule.mode === 'economy'">Цель в золоте
+      <input class="victory-settings__input" v-model.number="rule.goldTarget" type="number" min="1" step="1" required>
     </label>
     <p v-if="validRule(rule)">{{ objective(rule) }}</p>
     <p v-else>Укажите целую положительную цель в золоте.</p>
@@ -14,10 +14,22 @@
 </template>
 <script setup lang="ts">
 import { modeNames, validRule, objective, type VictoryRule } from '@/game/victory'
+
 const rule = defineModel<VictoryRule>({ required: true })
 </script>
-<style scoped>
-.victory-settings { margin: .5rem 0; }
-label { display: flex; align-items: center; gap: .5rem; margin-bottom: .4rem; }
-input { width: 7rem; }
+<style scoped lang="scss">
+.victory-settings {
+  margin: .5rem 0;
+
+  &__label {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-bottom: .4rem;
+  }
+
+  &__input {
+    width: 7rem;
+  }
+}
 </style>

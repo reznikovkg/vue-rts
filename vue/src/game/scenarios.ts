@@ -115,7 +115,9 @@ export const createScenario = (scenario: Scenario) => {
   })
   const objects: MapObject[] = scenario.objects.map((setup, index) => {
     const location = snapObject(setup.x, setup.y, setup.size)
-    if (setup.kind === 'resource') return { ...setup, ...location, id: index + 1 }
+    if (setup.kind === 'resource') {
+      return { ...setup, ...location, id: index + 1 }
+    }
     const health = 150 * setup.size
     const building = {
       id: index + 1,
