@@ -1,7 +1,7 @@
 <template>
   <main class="rts" aria-label="Игровое поле">
     <GameMap
-        :key="round"
+        :key="round" ref="gameMap"
         :entities="visibleEntities" :fog="fog" :start-center="startCenter"
         :cursor="fieldCursor"
         :grid="grid || !!buildSize"
@@ -85,7 +85,7 @@
                 @build="startBuilding" />
 
     <div v-if="paused && winners === null" class="frame pause">Пауза</div>
-    <GameMenu v-if="dialog === 'menu'" :scenario="store.state.game.scenario" :scenario-index="scenarioIndex" :victory="store.state.game.victory"
+    <GameMenu v-if="dialog === 'menu'" :scenario="store.state.game.scenario" :scenario-index="scenarioIndex" :camera="readCamera" @loaded="resumeSession" :victory="store.state.game.victory"
               v-model:grid="grid" v-model:health="health" v-model:speed="speed" v-model:axes="axes"
               @scenario="loadScenario" @close="dialog = null" />
     <DiplomacyPanel v-else-if="dialog === 'diplomacy'" :groups="groups"
@@ -126,6 +126,7 @@ import GamePanel, { type Order } from './GamePanel.vue'
 import BuildPanel from './BuildPanel.vue'
 import HudIcon from './HudIcon.vue'
 import ResourceStrip from './ResourceStrip.vue'
+import type { Camera } from '@/game/session'
 import GameMenu from './GameMenu.vue'
 import GameDialog from './GameDialog.vue'
 import GameResource from '@/components/pages/GameResource.vue'
@@ -165,9 +166,20 @@ const nationCenter = () => {
     objects.value.find(item => item.kind !== 'resource' && item.group === playerGroup.value)
   return first ? worldToScreen(first.x, first.y) : { x: 0, y: 0 }
 }
-const startCenter = ref(nationCenter())
+const gameMap = ref<InstanceType<typeof GameMap> | null>(null)
+const startCenter = ref<{ x: number; y: number; zoom?: number }>(nationCenter())
+let restoredView: Camera | null = null
+const readCamera = () => gameMap.value?.camera() ?? { ...startCenter.value, zoom: 1 }
+const resumeSession = (camera: Camera) => {
+  restoredView = camera
+  mode.value = null
+  buildSize.value = null
+  pointer.value = null
+  dialog.value = null
+}
 watch([playerGroup, () => store.state.game.vision], () => {
-  startCenter.value = nationCenter()
+  startCenter.value = restoredView ?? nationCenter()
+  restoredView = null
   round.value++
 })
 const stock = computed(() => totalStock(groupStores(store.state.game.reserves[playerGroup.value], objects.value, playerGroup.value)))
@@ -207,7 +219,7 @@ const setPaused = (value: boolean) => {
 
 const scenarioIndex = computed(() => {
   const active = toRaw(store.state.game.scenario)
-  return Math.max(0, scenarios.findIndex(item => active.draftId ? item.draftId === active.draftId : item === active))
+  return Math.max(0, scenarios.findIndex(item => active.draftId ? item.draftId === active.draftId : !item.draftId && item.name === active.name))
 })
 const changePlayer = (group: number) => {
   mode.value = null

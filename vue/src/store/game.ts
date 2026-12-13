@@ -23,7 +23,7 @@ import { aliveGroups, decideAlliance, isAllied, isEnemy, pairKey } from '@/game/
 import { groupName } from '@/game/groups'
 import { newStats, statsOf, type Stats } from '@/game/stats'
 
-type GameState = {
+export type GameState = {
   vision: NationSight
   reserves: Record<number, ResourceStock>
   units: Unit[]

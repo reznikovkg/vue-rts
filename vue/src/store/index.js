@@ -1,3 +1,4 @@
+import { activeMap } from '@/game/map'
 import { createStore } from 'vuex'
 import list from './list'
 import game from './game'
@@ -20,6 +21,11 @@ export default createStore({
     // getList: (state) => [4, 3]
   },
   mutations: {
+    restoreSession(state, { game, queue }) {
+      activeMap.value = game.scenario.map
+      state.game = game
+      state.commandQueue = queue
+    },
     [MUTATIONS.INCREMENT]: (state, value) => {
       state.count += value
     },

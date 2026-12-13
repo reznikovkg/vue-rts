@@ -1,0 +1,64 @@
+<template>
+  <section class="slots" aria-label="Сохранения партии">
+    <label>Сохранения партии
+      <select v-model.number="slot">
+        <option v-for="(label, index) in labels" :key="index" :value="index + 1">
+          Слот {{ index + 1 }} · {{ label ?? 'Пусто' }}
+        </option>
+      </select>
+    </label>
+    <button type="button" @click="save">Сохранить партию</button>
+    <button type="button" :disabled="!labels[slot - 1]" @click="load">Загрузить партию</button>
+    <span role="status">{{ message }}</span>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { onMounted, onUnmounted, ref } from 'vue'
+import { useStore } from 'vuex'
+import { readSession, restoreSession, saveSession, type Camera } from '@/game/session'
+
+const props = defineProps<{ camera: () => Camera }>()
+const emit = defineEmits<{ loaded: [camera: Camera] }>()
+const store = useStore()
+const slot = ref(1)
+const labels = ref<(string | null)[]>([])
+const message = ref('')
+
+function refresh() {
+  labels.value = [1, 2, 3].map(id => {
+    try {
+      const save = readSession(id)
+      return save ? save.game.scenario.name + ' · ' + new Date(save.savedAt).toLocaleString('ru-RU') : null
+    } catch { return 'Недоступно' }
+  })
+}
+function save() {
+  refresh()
+  if (labels.value[slot.value - 1] && !window.confirm('Перезаписать слот ' + slot.value + '?')) return
+  try {
+    saveSession(slot.value, store.state.game, store.state.commandQueue, props.camera())
+    refresh()
+    message.value = 'Партия сохранена в слот ' + slot.value + '.'
+  } catch { message.value = 'Не удалось сохранить партию. Проверьте доступ и свободное место в хранилище браузера.' }
+}
+function load() {
+  try {
+    const saved = readSession(slot.value)
+    if (!saved) { refresh(); message.value = 'Слот пуст.'; return }
+    const session = restoreSession(saved)
+    store.commit('restoreSession', session)
+    emit('loaded', saved.camera)
+    message.value = 'Загружен слот ' + slot.value + '.'
+  } catch { message.value = 'Не удалось загрузить сохранение.' }
+}
+refresh()
+onMounted(() => window.addEventListener('storage', refresh))
+onUnmounted(() => window.removeEventListener('storage', refresh))
+</script>
+
+<style scoped>
+.slots { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: 1rem 0; }
+label { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+select { max-width: 100%; }
+</style>

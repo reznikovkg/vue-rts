@@ -23,6 +23,7 @@
       <VictorySettings v-model="rule" />
       <button class="gold" :disabled="!validRule(rule)" @click="emit('scenario', chosen, rule)">Запустить сценарий</button>
     </section>
+    <SessionSlots v-else-if="tab === 'Сохранения'" :camera="camera" @loaded="view => emit('loaded', view)" />
     <section v-else>
       <dl>
         <template v-for="(detail, key) in help" :key="key">
@@ -48,17 +49,19 @@ import { world, gridSize } from '@/game/map'
 import HudIcon from './HudIcon.vue'
 import VictorySettings from './VictorySettings.vue'
 import { validRule, type VictoryRule } from '@/game/victory'
+import SessionSlots from './SessionSlots.vue'
+import type { Camera } from '@/game/session'
 import GameDialog from './GameDialog.vue'
 
-const props = defineProps<{ scenario: Scenario; scenarioIndex: number; victory: VictoryRule }>()
-const emit = defineEmits<{ close: []; scenario: [index: number, rule: VictoryRule] }>()
+const props = defineProps<{ scenario: Scenario; scenarioIndex: number; victory: VictoryRule; camera: () => Camera }>()
+const emit = defineEmits<{ close: []; loaded: [view: Camera]; scenario: [index: number, rule: VictoryRule] }>()
 const grid = defineModel<boolean>('grid', { required: true })
 const axes = defineModel<boolean>('axes', { required: true })
 const health = defineModel<boolean>('health', { required: true })
 const speed = defineModel<number>('speed', { required: true })
 const rule = ref({ ...props.victory })
 const chosen = ref(props.scenarioIndex)
-const tabs = ['Настройки', 'Сценарии', 'Управление']
+const tabs = ['Настройки', 'Сценарии', 'Сохранения', 'Управление']
 const tab = ref(tabs[0])
 const help = {
   'WASD / Стрелки': 'Двигать камеру',

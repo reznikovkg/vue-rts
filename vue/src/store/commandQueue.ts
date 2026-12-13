@@ -1,6 +1,6 @@
 import type { MoveEvent } from '@/game/Unit'
 
-type QueueState = { byUnit: Record<number, MoveEvent[]> }
+export type QueueState = { byUnit: Record<number, MoveEvent[]> }
 
 export default {
   namespaced: true,

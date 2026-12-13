@@ -110,7 +110,7 @@ import {
 } from '@/game/map'
 import { waterPath } from '@/game/terrain'
 
-const props = defineProps<{ entities: MapEntity[]; fog: string[]; startCenter: { x: number; y: number }; cursor: string; grid: boolean; axes: boolean; speed: number; locked: boolean }>()
+const props = defineProps<{ entities: MapEntity[]; fog: string[]; startCenter: { x: number; y: number; zoom?: number }; cursor: string; grid: boolean; axes: boolean; speed: number; locked: boolean }>()
 const bridges = computed(() => activeMap.value?.bridges?.map(p => worldToScreen(p.x, p.y)))
 const grass = [
   [15, 47, .9], [28, 54, .52], [82, 176, 1.1], [136, 166, .55], [116, 22, .58],
@@ -165,7 +165,8 @@ const observer = new ResizeObserver(([entry]) => {
 })
 // Leave room for the bottom panel and the resource bar on small screens.
 const initialZoom = () => Math.max(0.7, Math.min(1.35, window.innerWidth / 1360, (window.innerHeight - 290) / 450))
-const zoom = ref(initialZoom())
+const zoom = ref(props.startCenter.zoom ?? initialZoom())
+defineExpose({ camera: () => ({ x: cameraX.value, y: cameraY.value, zoom: zoom.value }) })
 const pan = (x: number, y: number) => {
   cameraX.value = x
   cameraY.value = y
