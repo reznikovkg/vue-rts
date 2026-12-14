@@ -6,7 +6,6 @@
     <TerrainLayer />
     <FogOfWarLayer />
 
-    <!-- Маршрут юнита: прерывистая линия до конца пути. Рисуется только пока маршрут есть -->
     <template v-for="route in unitRoutes" :key="'p' + route.id">
       <div
         v-for="(segment, index) in route.segments"
@@ -23,24 +22,36 @@
       :style="ghostStyle"
     ></div>
 
-    <!-- Объекты карты в порядке глубины: дальние рисуются первыми -->
     <template v-for="item in drawables" :key="item.id">
       <component :is="DRAWABLES[item.kind]" v-bind="item.props" />
     </template>
   </div>
+
   <Teleport to="body">
-    <div v-if="isGameOver" class="game-result-overlay">
+    <!-- Скрываем экран результата, когда открыта статистика,
+         чтобы не было двойного затемнения и наложения -->
+    <div v-if="isGameOver && !showStats" class="game-result-overlay">
       <div class="game-result-overlay__panel">
         <h2 v-if="!isDraw">Победила нация: {{ winnerNation }}</h2>
         <h2 v-else>Ничья!</h2>
 
         <p>Матч завершён</p>
-        <button
-          class="game-result-overlay__button"
-          @click="emit('back-to-menu')"
-        >
-          В меню сценариев
-        </button>
+
+        <div class="game-result-overlay__buttons">
+          <button
+            class="game-result-overlay__button game-result-overlay__button--stats"
+            @click="openStats"
+          >
+            📊 Статистика
+          </button>
+
+          <button
+            class="game-result-overlay__button"
+            @click="emit('back-to-menu')"
+          >
+            В меню сценариев
+          </button>
+        </div>
       </div>
     </div>
   </Teleport>
@@ -63,7 +74,6 @@ import { useWorldSize } from "@/utils/worldConfig";
 import TerrainLayer from "./terrain/TerrainLayer.vue";
 import FogOfWarLayer from "./FogOfWar.vue";
 
-// Превью постановки из редактора карты: { x, y, width, height, valid }
 const props = defineProps({
   preview: { type: Object, default: null },
 });
@@ -110,9 +120,16 @@ const winnerNation = computed(() => {
 });
 const isDraw = computed(() => store.state.game.isDraw);
 
+// ← состояние панели статистики берём из store, чтобы синхронизироваться
+// с кнопкой в верхнем баре и с <StatsScreen> в GameViewport.vue
+const showStats = computed(() => store.state.game.showStats);
+
 const emit = defineEmits(["back-to-menu"]);
 
-// Компонент отрисовки по виду объекта
+const openStats = () => {
+  store.commit("game/SET_SHOW_STATS", true);
+};
+
 const DRAWABLES = {
   resource: ResourceItem,
   market: MarketItem,
@@ -120,8 +137,6 @@ const DRAWABLES = {
   unit: UnitItem,
 };
 
-// Глубина в изометрии растёт вдоль (x + y): чем больше сумма,
-// тем ближе объект к камере и тем позже он должен рисоваться
 const depthOf = (object) => object.position.x + object.position.y;
 
 const toDrawable = (kind, object) => ({
@@ -131,23 +146,17 @@ const toDrawable = (kind, object) => ({
   depth: depthOf(object),
 });
 
-// Ресурсы, здания и юниты одним списком по глубине: спрайт дерева перекрывает
-// юнита за ним, а юнит перед деревом перекрывает дерево
 const drawables = computed(() => {
   const visibleBuildings = [];
   const visibleResources = [];
   const visibleMarkets = [];
 
-  // Свои здания всегда видны.
-  // Вражеские здания видны сейчас либо остаются в памяти.
   for (const building of buildings.value) {
     if (isOwnObject(building) || isPositionVisible(building.position)) {
       visibleBuildings.push(building);
     }
   }
 
-  // Добавляем снимки ранее обнаруженных зданий,
-  // если они сейчас находятся вне обзора.
   for (const remembered of Object.values(
     activeFog.value.discoveredBuildings ?? {},
   )) {
@@ -157,16 +166,12 @@ const drawables = computed(() => {
     visibleBuildings.push(remembered);
   }
 
-  // Ресурсы, попавшие в текущий обзор, отображаются
-  // с актуальным состоянием.
   for (const resource of resources.value) {
     if (isPositionVisible(resource.position)) {
       visibleResources.push(resource);
     }
   }
 
-  // Ранее обнаруженные ресурсы остаются на карте
-  // в том состоянии, в котором их запомнили.
   for (const remembered of Object.values(
     activeFog.value.discoveredResources ?? {},
   )) {
@@ -183,10 +188,10 @@ const drawables = computed(() => {
     activeFog.value.discoveredMarkets ?? {},
   )) {
     if (isPositionVisible(remembered.position)) continue;
+
     visibleMarkets.push(remembered);
   }
 
-  // Свои юниты всегда видны, вражеские только в текущем обзоре.
   const visibleUnits = units.value.filter(
     (unit) => isOwnObject(unit) || isPositionVisible(unit.position),
   );
@@ -199,7 +204,6 @@ const drawables = computed(() => {
   ].sort((a, b) => a.depth - b.depth);
 });
 
-// Оставшийся маршрут каждого юнита в виде отрезков для отрисовки.
 const unitRoutes = computed(() => {
   const getPathSegments = store.getters["map/getPathSegments"];
 
@@ -235,8 +239,6 @@ const groundStyle = computed(() => ({
   backgroundSize: `${GRID_STEP}px ${GRID_STEP}px`,
 }));
 
-// Призрак здания под курсором в режиме строительства.
-// Редактор карты передаёт свой превью через prop
 const ghost = computed(() => {
   if (props.preview) return props.preview;
 
@@ -250,7 +252,6 @@ const ghost = computed(() => {
     ? { ...type, width: type.height, height: type.width }
     : type;
 
-  // Пул группы учитывается: призрак краснеет и от нехватки ресурсов
   return store.getters["map/getGhost"](
     store.getters["game/getCursorWorld"],
     orientedType,
@@ -280,69 +281,44 @@ const ghostStyle = computed(() => {
   width: 0;
   height: 0;
   transform-origin: 0 0;
-  will-change: transform;
+}
 
-  &__outer-ground {
-    position: absolute;
-    left: -20000px;
-    top: -20000px;
-    width: 40000px;
-    height: 40000px;
-    background: #c0c0c0;
-    pointer-events: none;
-  }
+.game-world__outer-ground {
+  position: absolute;
+  left: -5000px;
+  top: -5000px;
+  width: 10000px;
+  height: 10000px;
+  background: #1a1a1a;
+}
 
-  &__ground {
-    position: absolute;
-    background-color: #557747;
-    background-image:
-      radial-gradient(
-        ellipse at 20% 30%,
-        rgba(139, 160, 91, 0.28) 0%,
-        transparent 38%
-      ),
-      radial-gradient(
-        ellipse at 75% 65%,
-        rgba(35, 83, 43, 0.25) 0%,
-        transparent 42%
-      ),
-      radial-gradient(
-        ellipse at 45% 85%,
-        rgba(173, 157, 94, 0.16) 0%,
-        transparent 35%
-      ),
-      repeating-radial-gradient(
-        circle at 30% 40%,
-        rgba(255, 255, 255, 0.025) 0px,
-        rgba(255, 255, 255, 0.025) 2px,
-        transparent 3px,
-        transparent 7px
-      );
-    border: 1px solid rgba(0, 0, 0, 0.6);
-    box-sizing: border-box;
-    pointer-events: none;
-  }
+.game-world__ground {
+  position: absolute;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+}
 
-  &__path-line {
-    position: absolute;
-    height: 0;
-    border-top: 2px dashed rgba(255, 220, 80, 0.65);
-    pointer-events: none;
-  }
+.game-world__path-line {
+  position: absolute;
+  height: 2px;
+  background: rgba(100, 200, 255, 0.6);
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
 
-  &__ghost {
-    position: absolute;
-    background: rgba(110, 220, 130, 0.35);
-    border: 2px solid rgba(80, 200, 100, 0.9);
-    box-sizing: border-box;
-    pointer-events: none;
+.game-world__ghost {
+  position: absolute;
+  border: 2px dashed rgba(100, 200, 100, 0.8);
+  background: rgba(100, 200, 100, 0.15);
+  pointer-events: none;
 
-    &--invalid {
-      background: rgba(230, 90, 90, 0.35);
-      border-color: rgba(220, 70, 70, 0.9);
-    }
+  &--invalid {
+    border-color: rgba(200, 100, 100, 0.8);
+    background: rgba(200, 100, 100, 0.15);
   }
 }
+
 .game-result-overlay {
   position: fixed;
   inset: 0;
@@ -353,39 +329,53 @@ const ghostStyle = computed(() => {
   background: rgba(0, 0, 0, 0.7);
 
   &__panel {
-    padding: 32px 48px;
-    background: #252525;
-    border: 2px solid #777;
+    background: #2a2a2a;
+    border: 2px solid #555;
     border-radius: 12px;
-    color: #fff;
+    padding: 32px 48px;
     text-align: center;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+    color: #fff;
 
     h2 {
-      margin: 0 0 12px;
+      margin: 0 0 16px;
       font-size: 28px;
     }
 
     p {
-      margin: 0;
-      color: #bbb;
-      font-size: 16px;
+      margin: 0 0 24px;
+      color: #aaa;
     }
   }
-}
 
-.game-result-overlay__button {
-  margin-top: 20px;
-  padding: 10px 18px;
-  background: #315779;
-  border: 1px solid #6b9bc8;
-  border-radius: 7px;
-  color: #fff;
-  font-size: 15px;
-  cursor: pointer;
+  &__buttons {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
 
-  &:hover {
-    background: #3d719e;
+  &__button {
+    padding: 12px 24px;
+    background: #315779;
+    border: 1px solid #6b9bc8;
+    border-radius: 7px;
+    color: #fff;
+    font-size: 16px;
+    cursor: pointer;
+
+    &:hover {
+      background: #3d719e;
+    }
+
+    // ← кнопка статистики: тёплый золотистый акцент, чтобы отличалась
+    &--stats {
+      background: #5c4a1e;
+      border-color: #b8923f;
+
+      &:hover {
+        background: #6f5925;
+      }
+    }
   }
 }
 </style>

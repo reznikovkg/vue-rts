@@ -90,6 +90,7 @@ export const UNIT_TYPES = {
     strength: 12,
     speed: UNIT_SPEED,
     attackSpeed: 0.7,
+    attackRange: GRID_STEP * 3,
     cost: { ore: 8, gold: 5 },
   },
 

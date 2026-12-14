@@ -5,6 +5,8 @@ import map from './modules/map'
 import events from './modules/events'
 import editor from './modules/editor'
 import frame from './modules/frame'
+import save from './modules/save'
+import stats from './modules/stats'
 
 export default createStore({
   modules: {
@@ -12,7 +14,8 @@ export default createStore({
     map,
     events,
     editor,
-    frame
-    // list
+    frame,
+    save,
+    stats
   }
 })

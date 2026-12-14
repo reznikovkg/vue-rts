@@ -29,6 +29,7 @@ const screenDirToWorldDir = (sx, sy) => {
 export default {
   namespaced: true,
   state: () => ({
+    showStats: false,
     camera: { x: 0, y: 0, zoom: DEFAULT_ZOOM },
     viewport: { width: 0, height: 0 },
     selectedUnitIds: [],
@@ -286,6 +287,10 @@ export default {
       state.isGameOver = isGameOver;
       state.winnerGroup = winnerGroup;
       state.isDraw = isDraw;
+    },
+
+    SET_SHOW_STATS: (state, value) => {
+      state.showStats = value;
     },
 
     SET_VICTORY_CONDITION: (state, condition) => {

@@ -1,6 +1,7 @@
 import { EVENT_TYPE, DRAG_THRESHOLD, UNIT_RADIUS } from "@/config/game";
 import { BUILDING_TYPES } from "@/config/game";
 
+
 let nextEventId = 1;
 
 // Применённые события: повторный пересчёт кадра не должен применять их дважды,
@@ -84,6 +85,10 @@ const canAttackTarget = (unit, target, relation) => {
         ? "water"
         : "land";
 
+  // Дальний бой: может атаковать цели любого типа движения
+  if (unit.attackRange && unit.attackRange > 50) return true;
+
+  // Ближний бой: только цели того же типа движения
   return unit.movementType === targetMovementType;
 };
 
@@ -260,9 +265,17 @@ export default {
     },
 
     // События ввода: клавиши камеры
-    keyDown: ({ commit }, key) => {
+    keyDown: ({ commit, dispatch }, key) => {
       if (key === "Escape") {
         commit("game/SET_BUILD_TYPE", null, { root: true });
+        return;
+      }
+      if (key === "F5") {
+        dispatch("save/saveGame", 0);
+        return;
+      }
+      if (key === "F9") {
+        dispatch("save/loadGame", 0);
         return;
       }
       commit("game/SET_KEY", { key, pressed: true }, { root: true });

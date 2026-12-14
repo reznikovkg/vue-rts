@@ -11,8 +11,6 @@
   >
     <GameWorld @back-to-menu="openScenarioMenu" />
 
-    <!-- Хпбары: отдельный слой в экранных координатах, вне изометрии мира.
-         Видны только у объектов в фокусе — выделенных юнитов и выбранного здания -->
     <HealthBar
       v-for="unit in focusedUnits"
       :key="'hp' + unit.id"
@@ -38,12 +36,12 @@
     <StatsPanel />
     <MarketDialog />
 
-    <!-- Рамка выделения — рисуется поверх всего в экранных координатах -->
     <div
       v-if="selectionRect"
       class="game-viewport__selection"
       :style="selectionStyle"
     ></div>
+
     <div class="game-viewport__topbar">
       <div class="game-viewport__game-info">
         <span class="game-viewport__game-title">
@@ -59,8 +57,52 @@
         <button class="game-viewport__action" @click="openScenarioMenu">
           Новая игра
         </button>
+
+        <button class="game-viewport__action" @click="openSaveLoadPanel">
+          💾 Сохранить
+        </button>
+
+        <button class="game-viewport__action" @click="openSaveLoadPanel">
+          📂 Загрузить
+        </button>
+
+        <button class="game-viewport__action" @click="store.commit('game/SET_SHOW_STATS', true)">
+          📊 Статистика
+        </button>
       </div>
     </div>
+
+    <!-- Экран конца игры -->
+    <div v-if="isGameOver && !showStats" class="game-viewport__overlay game-viewport__overlay--gameover">
+      <div class="game-viewport__menu">
+        <h2 class="game-viewport__menu-title">{{ gameOverTitle }}</h2>
+        <p v-if="winnerGroupName" class="game-viewport__menu-text">
+          {{ winnerGroupName }}
+        </p>
+
+        <div class="game-viewport__gameover-buttons">
+          <button class="game-viewport__action game-viewport__action--stats" @click="openStats">
+            📊 Статистика
+          </button>
+
+          <button class="game-viewport__action game-viewport__action--primary" @click="restartScenario">
+            Заново
+          </button>
+
+          <button class="game-viewport__action" @click="openScenarioMenu">
+            В меню
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Экран статистики -->
+    <StatsScreen
+      :visible="showStats"
+      @close="closeStats"
+      @back-to-menu="backToMenuFromStats"
+    />
+
     <div
       v-if="showScenarioMenu"
       class="game-viewport__overlay game-viewport__overlay--start"
@@ -91,7 +133,8 @@
         </button>
       </div>
     </div>
-    <div v-if="isPaused && !showScenarioMenu" class="game-viewport__overlay">
+
+    <div v-if="isPaused && !showScenarioMenu && !isGameOver" class="game-viewport__overlay">
       <div class="game-viewport__menu">
         <h2 class="game-viewport__menu-title">Пауза</h2>
 
@@ -118,6 +161,12 @@
         </button>
       </div>
     </div>
+
+    <SaveLoadPanel
+      :visible="showSaveLoadPanel"
+      @close="showSaveLoadPanel = false"
+    />
+
     <div class="game-viewport__controls" :style="controlsStyle">
       <div class="game-viewport__row">
         <span class="game-viewport__key">↑ ↓ ← → / WASD</span>
@@ -147,6 +196,14 @@
         <span class="game-viewport__key">Tab / Shift + Tab</span>
         <span class="game-viewport__desc">Перебор юнитов</span>
       </div>
+      <div class="game-viewport__row">
+        <span class="game-viewport__key">Ctrl + S</span>
+        <span class="game-viewport__desc">Сохранить</span>
+      </div>
+      <div class="game-viewport__row">
+        <span class="game-viewport__key">Ctrl + L</span>
+        <span class="game-viewport__desc">Загрузить</span>
+      </div>
     </div>
   </div>
 </template>
@@ -159,12 +216,13 @@ import BuildPanel from "./BuildPanel.vue";
 import StatsPanel from "./StatsPanel.vue";
 import MarketDialog from "./MarketDialog.vue";
 import HealthBar from "./HealthBar.vue";
+import SaveLoadPanel from "./SaveLoadPanel.vue";
+import StatsScreen from "./StatsScreen.vue";
 import { useGameLoop } from "@/composables/useGameLoop";
 import { Z_INDEX, HEALTH_BAR, GRID_STEP } from "@/config/game";
 import { SCENARIOS } from "@/config/scenarios";
 
 const store = useStore();
-// Встроенные сценарии и карты, сохранённые в редакторе
 const savedScenarios = computed(() => store.state.editor.saved);
 const scenarioOptions = computed(() => [...SCENARIOS, ...savedScenarios.value]);
 
@@ -173,15 +231,44 @@ const currentScenarioId = ref(null);
 
 const showScenarioMenu = ref(true);
 const showPauseMenu = ref(false);
+const showSaveLoadPanel = ref(false);
 
-// Название в шапке: текущая игра, а до старта — выбранный сценарий
-const currentScenario = computed(() => {
-  const id = currentScenarioId.value ?? selectedScenarioId.value;
+const isGameOver = computed(() => store.state.game.isGameOver);
+const winnerGroup = computed(() => store.state.game.winnerGroup);
+const isDraw = computed(() => store.state.game.isDraw);
+const showStats = computed(() => store.state.game.showStats);
 
-  return scenarioOptions.value.find((item) => item.id === id) ?? null;
+const gameOverTitle = computed(() => {
+  if (isDraw.value) return "Ничья!";
+  if (!winnerGroup.value) return "Игра окончена";
+  return "Победа!";
 });
 
-// Запуск сценария: карта грузится целиком, включая размер и местность
+const winnerGroupName = computed(() => {
+  if (isDraw.value) return "Все игроки показали равную силу";
+  if (!winnerGroup.value) return null;
+  const group = store.getters["map/groupInfo"](winnerGroup.value);
+  return group ? `Победитель: ${group.label}` : null;
+});
+
+const openStats = () => {
+  store.commit("game/SET_SHOW_STATS", true);
+};
+
+const closeStats = () => {
+  store.commit("game/SET_SHOW_STATS", false);
+};
+
+const backToMenuFromStats = () => {
+  store.commit("game/SET_SHOW_STATS", false);
+  openScenarioMenu();
+};
+
+const restartScenario = () => {
+  store.commit("game/SET_SHOW_STATS", false);
+  startScenario(currentScenarioId.value);
+};
+
 const startScenarioObject = (scenario) => {
   if (!scenario) return;
 
@@ -189,11 +276,14 @@ const startScenarioObject = (scenario) => {
   store.dispatch("game/resetForScenario");
   store.dispatch("map/loadScenario", scenario);
 
+  store.dispatch("save/initSlots");
+
   selectedScenarioId.value = scenario.id;
   currentScenarioId.value = scenario.id;
 
   showScenarioMenu.value = false;
   showPauseMenu.value = false;
+  showSaveLoadPanel.value = false;
 };
 
 const startScenario = (scenarioId = selectedScenarioId.value) => {
@@ -209,16 +299,13 @@ const togglePause = () => {
 const openScenarioMenu = () => {
   store.dispatch("events/clearEvents");
   store.dispatch("game/resetForScenario");
-  // Список карт редактора мог измениться
   store.dispatch("editor/refreshSaved");
-
   store.dispatch("game/setPaused", true);
 
   showScenarioMenu.value = true;
   showPauseMenu.value = false;
 };
 
-// Переход в редактор карты
 const openEditor = () => {
   store.dispatch("events/clearEvents");
   store.dispatch("game/setMode", "editor");
@@ -229,11 +316,13 @@ const resumeGame = () => {
   showPauseMenu.value = false;
 };
 
-const viewportRef = ref(null);
+const openSaveLoadPanel = () => {
+  showSaveLoadPanel.value = true;
+};
 
+const viewportRef = ref(null);
 const isPaused = computed(() => store.state.game.isPaused);
 
-// Пересчёт кадра целиком выполняется в сторе
 useGameLoop((dt) => {
   store.dispatch("frame/run", dt);
 });
@@ -243,20 +332,23 @@ const getScreenPoint = (event) => {
   return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 };
 
-// Ввод -> события кадра
 const getGameKey = (event) => {
   if (event.code.startsWith("Key")) {
     return event.code.slice(3).toLowerCase();
   }
-
   return event.key;
 };
 
-// Элементы форм не перехватываем: в них Tab — навигация по интерфейсу
 const isFormElement = (element) =>
   Boolean(element?.closest?.("input, select, textarea"));
 
 const onKeyDown = (event) => {
+  if (event.ctrlKey && (event.key === "s" || event.key === "l")) {
+    event.preventDefault();
+    openSaveLoadPanel();
+    return;
+  }
+
   if (event.key === "Tab" && !isFormElement(event.target)) {
     event.preventDefault();
     store.dispatch("game/focusUnit", event.shiftKey ? -1 : 1);
@@ -281,7 +373,6 @@ const onMouseMove = (event) => {
   store.dispatch("events/updateDrag", point);
 };
 
-// Отпускание ЛКМ завершает выделение; ПКМ и mouseleave выделение не трогают
 const onMouseUp = (event) => {
   if (event && event.button !== 0) return;
   store.dispatch("events/endDrag");
@@ -301,15 +392,12 @@ const onWheel = (event) => {
   });
 };
 
-// Отрисовка состояния из стора
 const units = computed(() => store.state.map.units);
 const buildings = computed(() => store.state.map.buildings);
-// Игровое время кадра — зависимость для автоскрытия хпбара после урона
 const gameFrame = computed(() => store.state.game.frame);
 
 const activeFog = computed(() => {
   const groupId = String(store.state.game.buildGroup ?? "group1");
-
   return (
     store.state.map.fog?.[groupId] ?? {
       visible: {},
@@ -319,17 +407,14 @@ const activeFog = computed(() => {
 
 const isPositionVisible = (position) => {
   if (!position) return false;
-
   const x = Math.round(position.x / GRID_STEP);
   const y = Math.round(position.y / GRID_STEP);
-
   return Boolean(activeFog.value.visible[`${x}:${y}`]);
 };
 
 const isOwnObject = (object) =>
   String(object.group) === String(store.state.game.buildGroup ?? "group1");
 
-// Хпбар виден, если объект в фокусе (выделен) или недавно получал урон
 const isBarVisible = (object, isFocused) => {
   if (isFocused) return true;
   if (object.damagedAt === null) return false;
@@ -341,7 +426,6 @@ const isBarVisible = (object, isFocused) => {
 
 const focusedUnits = computed(() => {
   const ids = store.state.game.selectedUnitIds;
-
   return units.value.filter(
     (unit) =>
       (isOwnObject(unit) || isPositionVisible(unit.position)) &&
@@ -351,7 +435,6 @@ const focusedUnits = computed(() => {
 
 const focusedBuildings = computed(() => {
   const id = store.state.game.selectedBuildingId;
-
   return buildings.value.filter(
     (building) =>
       (isOwnObject(building) || isPositionVisible(building.position)) &&
@@ -384,11 +467,10 @@ onMounted(() => {
   window.addEventListener("resize", updateViewport);
   updateViewport();
 
-  // Список карт редактора и сценарий, переданный из редактора при запуске
   store.dispatch("editor/refreshSaved");
+  store.dispatch("save/initSlots");
 
   const pending = store.state.game.pendingScenario;
-
   if (pending) {
     store.dispatch("game/setPendingScenario", null);
     startScenarioObject(pending);
@@ -410,8 +492,7 @@ onUnmounted(() => {
   background: #c0c0c0;
   user-select: none;
   cursor: crosshair;
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
   &__selection {
     position: absolute;
@@ -498,6 +579,22 @@ onUnmounted(() => {
         background: #3d719e;
       }
     }
+
+    &--stats {
+      background: #5c4a1e;
+      border-color: #b8923f;
+
+      &:hover {
+        background: #6f5925;
+      }
+    }
+  }
+
+  &__gameover-buttons {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
   }
 
   &__overlay {
@@ -514,6 +611,11 @@ onUnmounted(() => {
       align-items: flex-start;
       justify-content: center;
       padding-top: 100px;
+    }
+
+    &--gameover {
+      background: rgba(0, 0, 0, 0.75);
+      z-index: 300;
     }
   }
 
