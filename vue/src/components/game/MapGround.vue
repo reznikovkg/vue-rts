@@ -4,7 +4,6 @@
     <clipPath id="map-clip">
       <polygon :points="points" />
     </clipPath>
-
     <!-- трава: плитка 4 x 4 клетки с пятнами, чтобы поле не было одной заливкой -->
     <pattern
       id="grass"
@@ -23,7 +22,6 @@
         v-bind="tuft"
       />
     </pattern>
-
     <!-- вода: волны, плитка медленно едет, поэтому вода живая -->
     <pattern
       id="water"
@@ -36,7 +34,10 @@
         height="3"
         class="map-ground__water"
       />
-      <path d="M0 0.8q0.375 -0.3 0.75 0t0.75 0t0.75 0t0.75 0M0 2.3q0.375 -0.3 0.75 0t0.75 0t0.75 0t0.75 0" class="map-ground__wave" />
+      <path
+        d="M0 0.8q0.375 -0.3 0.75 0t0.75 0t0.75 0t0.75 0M0 2.3q0.375 -0.3 0.75 0t0.75 0t0.75 0t0.75 0"
+        class="map-ground__wave"
+      />
       <animateTransform
         attributeName="patternTransform"
         type="translate"
@@ -46,7 +47,6 @@
         repeatCount="indefinite"
       />
     </pattern>
-
     <!-- ель: ствол и три яруса хвои, рисуется стоя (см. UPRIGHT) -->
     <g id="spruce" class="map-ground__spruce">
       <rect
@@ -57,18 +57,24 @@
         class="map-ground__trunk"
       />
       <path d="M-0.6 -0.3L0 -1.3L0.6 -0.3Z" class="map-ground__needles" />
-      <path d="M-0.48 -0.9L0 -1.8L0.48 -0.9Z" class="map-ground__needles map-ground__needles--mid" />
-      <path d="M-0.34 -1.45L0 -2.25L0.34 -1.45Z" class="map-ground__needles map-ground__needles--top" />
+      <path
+        d="M-0.48 -0.9L0 -1.8L0.48 -0.9Z"
+        class="map-ground__needles map-ground__needles--mid"
+      />
+      <path
+        d="M-0.34 -1.45L0 -2.25L0.34 -1.45Z"
+        class="map-ground__needles map-ground__needles--top"
+      />
     </g>
-
     <!-- вершина горы: светлый и теневой склоны, снежная шапка -->
     <g id="peak">
       <path d="M-0.9 0L-0.05 -1.5L0.15 0Z" class="map-ground__peak" />
       <path d="M0.15 0L-0.05 -1.5L0.9 0Z" class="map-ground__peak map-ground__peak--shade" />
-
-      <path d="M-0.05 -1.5L-0.32 -1.02L-0.14 -1.1L-0.02 -0.98L0.1 -1.08L0.24 -1.02Z" class="map-ground__snow" />
+      <path
+        d="M-0.05 -1.5L-0.32 -1.02L-0.14 -1.1L-0.02 -0.98L0.1 -1.08L0.24 -1.02Z"
+        class="map-ground__snow"
+      />
     </g>
-
     <!-- мелочь на траве -->
     <g id="bush">
       <circle
@@ -77,14 +83,12 @@
         r="0.2"
         class="map-ground__bush"
       />
-
       <circle
         cx="0.16"
         cy="-0.15"
         r="0.18"
         class="map-ground__bush"
       />
-
       <circle
         cx="0"
         cy="-0.28"
@@ -92,11 +96,12 @@
         class="map-ground__bush map-ground__bush--light"
       />
     </g>
-
     <g id="rock">
       <path d="M-0.3 0L-0.24 -0.2L-0.05 -0.3L0.2 -0.22L0.3 0Z" class="map-ground__rock" />
-
-      <path d="M-0.05 -0.3L0.2 -0.22L0.3 0L0.1 0Z" class="map-ground__rock map-ground__rock--shade" />
+      <path
+        d="M-0.05 -0.3L0.2 -0.22L0.3 0L0.1 0Z"
+        class="map-ground__rock map-ground__rock--shade"
+      />
     </g>
     <g id="stump">
       <rect
@@ -141,53 +146,94 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { TERRAIN_TYPES, terrainAt, terrainPath } from '@/game/map'
-import { forestAround, scatterDecor, terrainScenery, toPoints } from '@/game/visuals'
+import { computed } from 'vue';
+import { TERRAIN_TYPES, terrainAt, terrainPath } from '@/game/map';
+import { forestAround, scatterDecor, terrainScenery, toPoints } from '@/game/visuals';
 
 const props = defineProps({
-  map: { type: Object, required: true },
-})
+  map: { type: Object, required: true }
+});
 
 // пятна травы внутри плитки, координаты и радиус в клетках
-const DARK = 'map-ground__tuft'
-const LIGHT = 'map-ground__tuft map-ground__tuft--light'
-const GRASS_TUFTS = [
-  { cx: 0.4, cy: 0.6, r: 0.18, class: DARK },
-  { cx: 1.7, cy: 0.3, r: 0.12, class: LIGHT },
-  { cx: 2.9, cy: 1.2, r: 0.22, class: DARK },
-  { cx: 0.9, cy: 2.1, r: 0.14, class: LIGHT },
-  { cx: 2.2, cy: 2.7, r: 0.16, class: DARK },
-  { cx: 3.5, cy: 3.4, r: 0.12, class: LIGHT },
-  { cx: 1.2, cy: 3.5, r: 0.2, class: DARK },
-]
-
-const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
-
-const points = computed(() => toPoints(props.map.outline))
-const water = computed(() => terrainPath(props.map, TERRAIN_TYPES.WATER))
-const forestFloor = computed(() => terrainPath(props.map, TERRAIN_TYPES.FOREST))
-const mountainFloor = computed(() => terrainPath(props.map, TERRAIN_TYPES.MOUNTAIN))
+const DARK = 'map-ground__tuft';
+const LIGHT = 'map-ground__tuft map-ground__tuft--light';
+const GRASS_TUFTS = [{
+  cx: 0.4,
+  cy: 0.6,
+  r: 0.18,
+  class: DARK
+}, {
+  cx: 1.7,
+  cy: 0.3,
+  r: 0.12,
+  class: LIGHT
+}, {
+  cx: 2.9,
+  cy: 1.2,
+  r: 0.22,
+  class: DARK
+}, {
+  cx: 0.9,
+  cy: 2.1,
+  r: 0.14,
+  class: LIGHT
+}, {
+  cx: 2.2,
+  cy: 2.7,
+  r: 0.16,
+  class: DARK
+}, {
+  cx: 3.5,
+  cy: 3.4,
+  r: 0.12,
+  class: LIGHT
+}, {
+  cx: 1.2,
+  cy: 3.5,
+  r: 0.2,
+  class: DARK
+}];
+const range = (from, to) => Array.from({
+  length: to - from + 1
+}, (_, i) => from + i);
+const points = computed(() => toPoints(props.map.outline));
+const water = computed(() => terrainPath(props.map, TERRAIN_TYPES.WATER));
+const forestFloor = computed(() => terrainPath(props.map, TERRAIN_TYPES.FOREST));
+const mountainFloor = computed(() => terrainPath(props.map, TERRAIN_TYPES.MOUNTAIN));
 
 // все украшения одним списком: мелочь на траве, ели вокруг карты, горы, рощи
-const isFreeLand = (p) => terrainAt(props.map, p) === TERRAIN_TYPES.LAND
-const toSpruce = (tree) => ({ ...tree, href: '#spruce' })
+const isFreeLand = p => terrainAt(props.map, p) === TERRAIN_TYPES.LAND;
+const toSpruce = tree => ({ ...tree, href: '#spruce' });
 const scenery = computed(() => [
   ...scatterDecor(props.map.bounds, isFreeLand),
   ...forestAround(props.map.outline).map(toSpruce),
-  ...terrainScenery(props.map.terrain, TERRAIN_TYPES.MOUNTAIN, '#peak', { every: 2, minScale: 1.6, spread: 1.4 }),
-  ...terrainScenery(props.map.terrain, TERRAIN_TYPES.FOREST, '#spruce'),
-])
-const axisX = computed(() => ({ x1: props.map.bounds.minX, y1: 0, x2: props.map.bounds.maxX, y2: 0 }))
-const axisY = computed(() => ({ x1: 0, y1: props.map.bounds.minY, x2: 0, y2: props.map.bounds.maxY }))
+  ...terrainScenery(props.map.terrain, TERRAIN_TYPES.MOUNTAIN, '#peak', {
+    every: 2,
+    minScale: 1.6,
+    spread: 1.4
+  }),
+  ...terrainScenery(props.map.terrain, TERRAIN_TYPES.FOREST, '#spruce')
+]);
+const axisX = computed(() => ({
+  x1: props.map.bounds.minX,
+  y1: 0,
+  x2: props.map.bounds.maxX,
+  y2: 0
+}));
+const axisY = computed(() => ({
+  x1: 0,
+  y1: props.map.bounds.minY,
+  x2: 0,
+  y2: props.map.bounds.maxY
+}));
 
 // все линии клеток одним path: M - начало линии, V/H - вертикальная/горизонтальная до
 const grid = computed(() => {
-  const { minX, minY, maxX, maxY } = props.map.bounds
-  const xs = range(Math.ceil(minX), Math.floor(maxX)).map((x) => `M${x} ${minY}V${maxY}`)
-  const ys = range(Math.ceil(minY), Math.floor(maxY)).map((y) => `M${minX} ${y}H${maxX}`)
-  return [...xs, ...ys].join('')
-})
+  const { minX, minY, maxX, maxY } = props.map.bounds;
+  const xs = range(Math.ceil(minX), Math.floor(maxX)).map(x => `M${x} ${minY}V${maxY}`);
+  const ys = range(Math.ceil(minY), Math.floor(maxY)).map(y => `M${minX} ${y}H${maxX}`);
+  return [...xs, ...ys].join('');
+});
 </script>
 
 <style scoped lang="scss">
@@ -197,7 +243,6 @@ const grid = computed(() => {
   &__grass {
     fill: #3f5f40;
   }
-
   &__tuft {
     fill: #34503a;
 
@@ -209,7 +254,6 @@ const grid = computed(() => {
   &__water {
     fill: #3d5c6b;
   }
-
   &__wave {
     fill: none;
     stroke: rgba(255, 255, 255, 0.18);
@@ -239,15 +283,12 @@ const grid = computed(() => {
   &__tree {
     pointer-events: none;
   }
-
   &__forest {
     fill: #263b2c;
   }
-
   &__mountain {
     fill: #4d5254;
   }
-
   &__peak {
     fill: #858c90;
     stroke: rgba(0, 0, 0, 0.4);
@@ -262,7 +303,6 @@ const grid = computed(() => {
   &__snow {
     fill: #e3e9ec;
   }
-
   &__bush {
     fill: #2f4a33;
     stroke: rgba(0, 0, 0, 0.35);
@@ -288,11 +328,9 @@ const grid = computed(() => {
   &__cut {
     fill: #b8946a;
   }
-
   &__trunk {
     fill: #3b2a1e;
   }
-
   &__needles {
     fill: #1d3a2c;
     stroke: rgba(0, 0, 0, 0.35);
@@ -302,7 +340,6 @@ const grid = computed(() => {
     &--mid {
       fill: #234634;
     }
-
     &--top {
       fill: #2a523d;
     }
@@ -316,7 +353,6 @@ const grid = computed(() => {
     &--x {
       stroke: #e04848;
     }
-
     &--y {
       stroke: #3a7be0;
     }

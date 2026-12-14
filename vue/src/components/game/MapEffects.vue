@@ -8,7 +8,6 @@
       v-bind="strike.line"
       class="map-effects__strike"
     />
-
     <!-- погибшие: вспышка цвета группы, расходится и гаснет -->
     <circle
       v-for="death in visibleDeaths"
@@ -16,7 +15,6 @@
       v-bind="death.circle"
       class="map-effects__death"
     />
-
     <!-- куда отдан приказ: расходящееся кольцо, красное - атака -->
     <circle
       v-for="marker in visibleMarkers"
@@ -28,82 +26,114 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useStore } from 'vuex'
-import { screenToWorld } from '@/game/camera'
-import { isUnit, typeOf } from '@/game/entities'
-import { colorOf } from '@/game/groups'
-import { PHASES } from '@/store/game'
-import { pointVisible } from '@/game/visibility'
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { useStore } from 'vuex';
+import { screenToWorld } from '@/game/camera';
+import { isUnit, typeOf } from '@/game/entities';
+import { colorOf } from '@/game/groups';
+import { PHASES } from '@/store/game';
+import { pointVisible } from '@/game/visibility';
 
-const EFFECT_TIME = 700 // мс, столько же длится css-анимация
-const MARKER_RADIUS = 0.7
-
-const store = useStore()
-const markers = ref([])
-const deaths = ref([])
-let nextId = 1
-
-const entities = computed(() => store.state.game.entities)
-const visibleEntities = computed(() => store.getters['game/getVisibleEntities'])
-const effectVisible = effect => pointVisible(store.getters['game/getVisibility'],{x:effect.circle.cx,y:effect.circle.cy})
-const visibleDeaths = computed(() => deaths.value.filter(effectVisible))
-const visibleMarkers = computed(() => markers.value.filter(effectVisible))
+const EFFECT_TIME = 700; // мс, столько же длится css-анимация
+const MARKER_RADIUS = 0.7;
+const store = useStore();
+const markers = ref([]);
+const deaths = ref([]);
+let nextId = 1;
+const entities = computed(() => store.state.game.entities);
+const visibleEntities = computed(() => store.getters['game/getVisibleEntities']);
+const effectVisible = effect => pointVisible(store.getters['game/getVisibility'], {
+  x: effect.circle.cx,
+  y: effect.circle.cy
+});
+const visibleDeaths = computed(() => deaths.value.filter(effectVisible));
+const visibleMarkers = computed(() => markers.value.filter(effectVisible));
 
 // эффект живет EFFECT_TIME и сам удаляется из списка
 const addEffect = (list, effect) => {
-  const id = nextId++
-  list.value = [...list.value, { id, ...effect }]
+  const id = nextId++;
+  list.value = [...list.value, { id, ...effect }];
   setTimeout(() => {
-    list.value = list.value.filter((item) => item.id !== id)
-  }, EFFECT_TIME)
-}
+    list.value = list.value.filter(item => item.id !== id);
+  }, EFFECT_TIME);
+};
 
 const addMarker = (point, className) => {
-  addEffect(markers, { circle: { cx: point.x, cy: point.y, r: MARKER_RADIUS, class: className } })
-}
+  addEffect(markers, {
+    circle: {
+      cx: point.x,
+      cy: point.y,
+      r: MARKER_RADIUS,
+      class: className
+    }
+  });
+};
 
 // приказ идти: кольцо там, куда кликнули, если есть кого вести
 const onMove = ({ point }) => {
-  const hasUnits = store.getters['game/getSelected'].some(isUnit)
-  if (!hasUnits) return
-  const { camera, viewport } = store.state.game
-  addMarker(screenToWorld(camera, viewport, point), 'map-effects__marker--move')
-}
+  const hasUnits = store.getters['game/getSelected'].some(isUnit);
+  if (!hasUnits) {
+    return;
+  }
+  const { camera, viewport } = store.state.game;
+  addMarker(screenToWorld(camera, viewport, point), 'map-effects__marker--move');
+};
 
 // приказ атаковать: красное кольцо на цели
 const onAttack = ({ targetId }) => {
-  const target = visibleEntities.value.find((entity) => entity.id === targetId)
-  if (target) addMarker(target, 'map-effects__marker--attack')
-}
+  const target = visibleEntities.value.find(entity => entity.id === targetId);
+  if (target) {
+    addMarker(target, 'map-effects__marker--attack');
+  }
+};
 
 // кто пропал из списка за кадр - погиб; при загрузке сценария вспышек не нужно
 watch(entities, (now, before) => {
-  if (store.state.game.phase === PHASES.READY) return
-  const aliveIds = new Set(now.map((entity) => entity.id))
-  before.filter((entity) => !aliveIds.has(entity.id)).forEach((entity) => {
-    const color = colorOf(store.getters['game/getGroup'](entity.groupId))
-    addEffect(deaths, { circle: { cx: entity.x, cy: entity.y, r: typeOf(entity).size / 2, fill: color } })
-  })
-})
+  if (store.state.game.phase === PHASES.READY) {
+    return;
+  }
+  const aliveIds = new Set(now.map(entity => entity.id));
+  before.filter(entity => !aliveIds.has(entity.id)).forEach(entity => {
+    const color = colorOf(store.getters['game/getGroup'](entity.groupId));
+    addEffect(deaths, {
+      circle: {
+        cx: entity.x,
+        cy: entity.y,
+        r: typeOf(entity).size / 2,
+        fill: color
+      }
+    });
+  });
+});
 
 // атакующий рядом с целью (уже не идет к ней) - рисуем удары
 const strikes = computed(() => {
-  const byId = new Map(visibleEntities.value.map((entity) => [entity.id, entity]))
-  return visibleEntities.value
-    .filter((unit) => isUnit(unit) && unit.attackTargetId !== null && !unit.target && byId.has(unit.attackTargetId))
-    .map((unit) => {
-      const target = byId.get(unit.attackTargetId)
-      return { id: unit.id, line: { x1: unit.x, y1: unit.y, x2: target.x, y2: target.y } }
-    })
-})
+  const byId = new Map(visibleEntities.value.map(entity => [entity.id, entity]));
+  return visibleEntities.value.filter(unit => isUnit(unit) && unit.attackTargetId !== null
+    && !unit.target && byId.has(unit.attackTargetId)).map(unit => {
+    const target = byId.get(unit.attackTargetId);
+    return {
+      id: unit.id,
+      line: {
+        x1: unit.x,
+        y1: unit.y,
+        x2: target.x,
+        y2: target.y
+      }
+    };
+  });
+});
 
 // callbacks стора показывают маркеры приказов; при уходе с поля отписываемся
 const unsubscribe = store.subscribeAction(({ type, payload }) => {
-  if (type === 'game/moveSelected') onMove(payload)
-  if (type === 'game/attackSelected') onAttack(payload)
-})
-onBeforeUnmount(unsubscribe)
+  if (type === 'game/moveSelected') {
+    onMove(payload);
+  }
+  if (type === 'game/attackSelected') {
+    onAttack(payload);
+  }
+});
+onBeforeUnmount(unsubscribe);
 </script>
 
 <style scoped lang="scss">
@@ -139,7 +169,6 @@ onBeforeUnmount(unsubscribe)
     &--move {
       stroke: #9cf0a0;
     }
-
     &--attack {
       stroke: #ff6b5e;
     }
@@ -151,7 +180,6 @@ onBeforeUnmount(unsubscribe)
   from {
     stroke-dashoffset: 15;
   }
-
   to {
     stroke-dashoffset: 0;
   }

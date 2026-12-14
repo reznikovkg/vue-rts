@@ -13,7 +13,6 @@
         :value="group.id"
       >{{ group.name }}</option>
     </select>
-
     <!-- кнопки по разделам: здания и лодки; повторное нажатие отменяет стройку -->
     <template v-for="section in sections" :key="section.title">
       <div class="build-panel__title">{{ section.title }}</div>
@@ -46,7 +45,6 @@
         <small class="build-panel__cost">{{ item.cost }}</small>
       </button>
     </template>
-
     <div class="build-panel__hint">
       <template v-if="placement">ЛКМ - поставить<br>Shift + ЛКМ - еще одно<br>ПКМ / Esc - отмена</template>
       <template v-else>Выберите здание</template>
@@ -55,24 +53,22 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { useStore } from 'vuex'
-import { BUILDING_TYPES } from '@/game/entities'
-import { BUILDING_COSTS, canAfford, formatCost } from '@/game/economy'
-import { colorOf } from '@/game/groups'
-import { PHASES } from '@/store/game'
+import { computed } from 'vue';
+import { useStore } from 'vuex';
+import { BUILDING_TYPES } from '@/game/entities';
+import { BUILDING_COSTS, canAfford, formatCost } from '@/game/economy';
+import { colorOf } from '@/game/groups';
+import { PHASES } from '@/store/game';
 
 const props = defineProps({
-  actions: { type: Object, required: true },
-})
-
-const store = useStore()
-const groups = computed(() => store.state.game.groups)
-const buildGroupId = computed(() => store.state.game.buildGroupId)
-const buildGroup = computed(() => store.getters['game/getGroup'](buildGroupId.value))
-const finished = computed(() => store.state.game.phase === PHASES.FINISHED)
-const placement = computed(() => store.getters['game/getPlacement'])
-
+  actions: { type: Object, required: true }
+});
+const store = useStore();
+const groups = computed(() => store.state.game.groups);
+const buildGroupId = computed(() => store.state.game.buildGroupId);
+const buildGroup = computed(() => store.getters['game/getGroup'](buildGroupId.value));
+const finished = computed(() => store.state.game.phase === PHASES.FINISHED);
+const placement = computed(() => store.getters['game/getPlacement']);
 const toItem = (key, type) => ({
   key,
   name: type.name,
@@ -80,19 +76,19 @@ const toItem = (key, type) => ({
   affordable: canAfford(buildGroup.value?.resources, BUILDING_COSTS[key]),
   ship: !!type.ship,
   size: type.ship ? type.size : `${type.size}×${type.size}`,
-  classes: { 'build-panel__item--active': placement.value?.type === key },
-  style: { '--color': colorOf(buildGroup.value) },
-})
-
-const sections = computed(() => [
-  {
-    title: 'Здания',
-    items: Object.entries(BUILDING_TYPES).map(([key, type]) => toItem(key, type)),
+  classes: {
+    'build-panel__item--active': placement.value?.type === key
   },
-])
-
-const onGroupChange = (e) => store.dispatch('game/setBuildGroup', e.target.value)
-const onBuildClick = (key) => props.actions.startPlacement(key)
+  style: {
+    '--color': colorOf(buildGroup.value)
+  }
+});
+const sections = computed(() => [{
+  title: 'Здания',
+  items: Object.entries(BUILDING_TYPES).map(([key, type]) => toItem(key, type))
+}]);
+const onGroupChange = e => store.dispatch('game/setBuildGroup', e.target.value);
+const onBuildClick = key => props.actions.startPlacement(key);
 </script>
 
 <style scoped lang="scss">
@@ -106,8 +102,11 @@ const onBuildClick = (key) => props.actions.startPlacement(key)
   width: 140px;
   padding: 7px;
 
-  &__cost { flex-basis: 100%; font-size: 10px; text-align: left; }
-
+  &__cost {
+    flex-basis: 100%;
+    font-size: 10px;
+    text-align: left;
+  }
   &__title {
     @include ui.title;
     margin-top: 4px;
@@ -116,7 +115,6 @@ const onBuildClick = (key) => props.actions.startPlacement(key)
   &__group {
     @include ui.button;
   }
-
   &__item {
     flex-wrap: wrap;
     @include ui.button;
@@ -145,19 +143,15 @@ const onBuildClick = (key) => props.actions.startPlacement(key)
   &__icon-left {
     fill: color-mix(in srgb, var(--color), #000 22%);
   }
-
   &__icon-right {
     fill: color-mix(in srgb, var(--color), #000 42%);
   }
-
   &__icon-roof {
     fill: color-mix(in srgb, var(--color), #fff 12%);
   }
-
   &__name {
     flex: 1;
   }
-
   &__size {
     color: ui.$muted;
     font-size: 12px;

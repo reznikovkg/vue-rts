@@ -7,7 +7,9 @@
     </RouterLink>
   </div>
 
-  <div><RouterLink :to="{ name: $routes.EDITOR }">Редактор карты</RouterLink></div>
+  <div>
+    <RouterLink :to="{ name: $routes.EDITOR }">Редактор карты</RouterLink>
+  </div>
 
   <div>
     <RouterLink :to="{ name: $routes.EXAMPLE }">

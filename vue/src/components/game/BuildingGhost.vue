@@ -20,32 +20,44 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { useStore } from 'vuex'
-import { BUILDING_TYPES, shipPoints, UNIT_TYPES } from '@/game/entities'
-import { shipyardDirection, shipyardLayout, toBox } from '@/game/placement'
-import { rectOf } from '@/game/visuals'
-import { pointVisible } from '@/game/visibility'
+import { computed } from 'vue';
+import { useStore } from 'vuex';
+import { BUILDING_TYPES, shipPoints, UNIT_TYPES } from '@/game/entities';
+import { shipyardDirection, shipyardLayout, toBox } from '@/game/placement';
+import { rectOf } from '@/game/visuals';
+import { pointVisible } from '@/game/visibility';
 
-const store = useStore()
-const placement = computed(() => store.getters['game/getPlacement'])
-const visible = computed(() => placement.value && placement.value.x !== null && pointVisible(store.getters['game/getVisibility'], placement.value))
-const stateClass = computed(() => (store.getters['game/isPlacementValid'] ? 'building-ghost--valid' : 'building-ghost--invalid'))
-const type = computed(() => visible.value && (BUILDING_TYPES[placement.value.type] ?? UNIT_TYPES[placement.value.type]))
+const store = useStore();
+const placement = computed(() => store.getters['game/getPlacement']);
+const visible = computed(() => placement.value && placement.value.x !== null
+  && pointVisible(store.getters['game/getVisibility'], placement.value));
+const stateClass = computed(() => store.getters['game/isPlacementValid']
+  ? 'building-ghost--valid' : 'building-ghost--invalid');
+const type = computed(() => visible.value && (BUILDING_TYPES[placement.value.type]
+  ?? UNIT_TYPES[placement.value.type]));
 
 // корабль рисуем корпусом, остальные здания - прямоугольниками
-const hull = computed(() => type.value?.ship && shipPoints(placement.value.x, placement.value.y, type.value.size))
+const hull = computed(() => type.value?.ship
+  && shipPoints(placement.value.x, placement.value.y, type.value.size));
 const layout = computed(() => {
-  if (!visible.value || placement.value.type !== 'shipyard') return null
-  const direction = shipyardDirection(store.getters['game/getMap'], placement.value)
-  return shipyardLayout({ ...placement.value, direction })
-})
-const dock = computed(() => layout.value && rectOf(layout.value.dock))
+  if (!visible.value || placement.value.type !== 'shipyard') {
+    return null;
+  }
+  const direction = shipyardDirection(store.getters['game/getMap'], placement.value);
+  return shipyardLayout({
+    ...placement.value,
+    direction
+  });
+});
+const dock = computed(() => layout.value && rectOf(layout.value.dock));
 const rects = computed(() => {
-  if (!type.value || type.value.ship) return []
-  const boxes = layout.value ? layout.value.parts : [toBox(placement.value.x, placement.value.y, type.value.size)]
-  return boxes.map(rectOf)
-})
+  if (!type.value || type.value.ship) {
+    return [];
+  }
+  const boxes = layout.value ? layout.value.parts : [toBox(placement.value.x, placement.value.y,
+    type.value.size)];
+  return boxes.map(rectOf);
+});
 </script>
 
 <style scoped lang="scss">
@@ -58,11 +70,9 @@ const rects = computed(() => {
   polygon {
     vector-effect: non-scaling-stroke;
   }
-
   &__dock {
     fill-opacity: 0.3;
   }
-
   &--valid {
     fill: rgba(113, 212, 160, 0.35);
     stroke: #71d4a0;

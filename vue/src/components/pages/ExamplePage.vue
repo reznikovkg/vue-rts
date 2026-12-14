@@ -12,20 +12,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useStore } from 'vuex'
-const store = useStore()
-const count = computed(() => store.getters.getCount)
-const list = computed(() => store.getters['list/getList'])
+import { computed, ref } from 'vue';
+import { useStore } from 'vuex';
 
-const value = ref(1)
-const timeout = ref(0)
-
-const inc = () => store.dispatch('runIncrement', value.value)
+const store = useStore();
+const count = computed(() => store.getters.getCount);
+const list = computed(() => store.getters['list/getList']);
+const value = ref(1);
+const timeout = ref(0);
+const inc = () => store.dispatch('runIncrement', value.value);
 const setValue = () => store.dispatch('setCount', {
   value: value.value,
   timeout: timeout.value
-})
+});
 </script>
 
 <style scoped>

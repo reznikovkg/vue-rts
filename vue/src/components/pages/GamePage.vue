@@ -2,13 +2,15 @@
   <div class="game-page">
     <GameField :actions="actions" />
     <BuildPanel class="game-page__build" :actions="actions" />
-
     <div class="game-page__toolbar">
       <div class="game-page__header">
         <div class="game-page__title">Битва кланов</div>
         <RouterLink class="game-page__exit" :to="{ name: $routes.INDEX }">Выход</RouterLink>
       </div>
-      <RouterLink class="game-page__exit" :to="{ name: $routes.EDITOR }">Редактор карты</RouterLink>
+      <RouterLink
+        class="game-page__exit"
+        :to="{ name: $routes.EDITOR }"
+      >Редактор карты</RouterLink>
       <div class="game-page__controls">
         <button
           type="button"
@@ -19,14 +21,28 @@
         <button type="button" @click="restart">Заново</button>
       </div>
       <div class="game-page__controls">
-        <input v-model.number="mapSize" type="number" min="16" max="160" style="width: 70px" aria-label="Размер карты" />
-        <button type="button" :disabled="!validMapSize(mapSize)" @click="resizeMap">Новая карта</button>
+        <input
+          v-model.number="mapSize"
+          type="number"
+          min="16"
+          max="160"
+          style="width: 70px"
+          aria-label="Размер карты"
+        />
+        <button
+          type="button"
+          :disabled="!validMapSize(mapSize)"
+          @click="resizeMap"
+        >Новая карта</button>
       </div>
-      <VictorySettings :value="store.state.game.victory" :disabled="phase !== PHASES.READY" @change="store.commit('game/SET_VICTORY',$event)" />
+      <VictorySettings
+        :value="store.state.game.victory"
+        :disabled="phase !== PHASES.READY"
+        @change="setVictory"
+      />
       <div class="game-page__info">
         {{ phaseLabel }} · {{ timeLabel }} <span class="game-page__shortcut">Пробел — пауза</span>
       </div>
-
       <SaveLoadPanel />
       <div class="game-page__divider"></div>
       <div class="game-page__header">
@@ -48,7 +64,7 @@
         >
           <i class="game-page__dot" :style="row.dotStyle"></i>
           <span>{{ row.name }}</span>
-          <span class="game-page__count">{{ row.observed ? `${row.units} бойц. · ${row.buildings} зд.` : `${row.units} бойц. · ${row.buildings} зд. (видно)` }}</span>
+          <span class="game-page__count">{{ row.countLabel }}</span>
           <div class="game-page__resources" aria-label="Ресурсы клана">
             <span v-for="(label, type) in RESOURCE_TYPES" :key="type">
               {{ label }}: {{ row.resources[type] }}
@@ -58,7 +74,6 @@
       </div>
       <DiplomacyPanel />
     </div>
-
     <div v-if="finished" class="game-page__result">
       <div class="game-page__result-title">Игра окончена</div>
       <div v-if="winner" class="game-page__winner">
@@ -73,96 +88,106 @@
         @click="restart"
       >Играть заново</button>
     </div>
-
     <!-- луна над лесом, только украшение -->
     <div class="game-page__moon"></div>
-
     <SelectionPanel class="game-page__panel" :actions="actions" />
     <MiniMap class="game-page__minimap" />
   </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useStore } from 'vuex'
-import BuildPanel from '@/components/game/BuildPanel.vue'
-import VictorySettings from '@/components/game/VictorySettings.vue'
-import SaveLoadPanel from '@/components/game/SaveLoadPanel.vue'
-import StatisticsPanel from '@/components/game/StatisticsPanel.vue'
-import DiplomacyPanel from '@/components/game/DiplomacyPanel.vue'
-import GameField from '@/components/game/GameField.vue'
-import MiniMap from '@/components/game/MiniMap.vue'
-import SelectionPanel from '@/components/game/SelectionPanel.vue'
-import { validMapSize } from '@/game/map'
-import { PHASES } from '@/store/game'
-import { isBuilding, isUnit } from '@/game/entities'
-import { RESOURCE_TYPES } from '@/game/economy'
-import { useGameEvents } from '@/composables/useGameEvents'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useStore } from 'vuex';
+import BuildPanel from '@/components/game/BuildPanel.vue';
+import VictorySettings from '@/components/game/VictorySettings.vue';
+import SaveLoadPanel from '@/components/game/SaveLoadPanel.vue';
+import StatisticsPanel from '@/components/game/StatisticsPanel.vue';
+import DiplomacyPanel from '@/components/game/DiplomacyPanel.vue';
+import GameField from '@/components/game/GameField.vue';
+import MiniMap from '@/components/game/MiniMap.vue';
+import SelectionPanel from '@/components/game/SelectionPanel.vue';
+import { validMapSize } from '@/game/map';
+import { PHASES } from '@/store/game';
+import { isBuilding, isUnit } from '@/game/entities';
+import { RESOURCE_TYPES } from '@/game/economy';
+import { useGameEvents } from '@/composables/useGameEvents';
 
 const PHASE_LABELS = {
   [PHASES.READY]: 'Подготовка',
   [PHASES.RUNNING]: 'Идёт бой',
   [PHASES.PAUSED]: 'Пауза',
-  [PHASES.FINISHED]: 'Завершено',
-}
-const PAUSE_LABELS = {
-  [PHASES.RUNNING]: 'Пауза',
-  [PHASES.PAUSED]: 'Продолжить',
-}
+  [PHASES.FINISHED]: 'Завершено'
+};
+const PAUSE_LABELS = { [PHASES.RUNNING]: 'Пауза', [PHASES.PAUSED]: 'Продолжить' };
+const store = useStore();
+const actions = useGameEvents();
+const currentSize = computed(() =>
+  store.state.game.map.bounds.maxX - store.state.game.map.bounds.minX);
+const mapSize = ref(currentSize.value);
+watch(currentSize, size => {
+  mapSize.value = size;
+});
 
-const store = useStore()
-const actions = useGameEvents()
-const currentSize = computed(() => store.state.game.map.bounds.maxX - store.state.game.map.bounds.minX)
-const mapSize = ref(currentSize.value)
-watch(currentSize, size => { mapSize.value = size })
 const resizeMap = () => {
-  if (window.confirm('Начать новую игру на карте другого размера?')) store.dispatch('game/resizeMap', mapSize.value)
-}
-const phase = computed(() => store.state.game.phase)
-const finished = computed(() => phase.value === PHASES.FINISHED)
-const groups = computed(() => store.state.game.groups)
-
-const winner = computed(() => groups.value.find((group) => group.id === store.state.game.winnerGroupId))
-const winnerNames = computed(() => store.state.game.winnerGroupIds.map(id => groups.value.find(g => g.id === id)?.name).filter(Boolean).join(', '))
-const winnerDotStyle = computed(() => ({ background: winner.value?.color }))
+  if (window.confirm('Начать новую игру на карте другого размера?')) {
+    store.dispatch('game/resizeMap', mapSize.value);
+  }
+};
+const setVictory = victory => store.commit('game/SET_VICTORY', victory);
+const phase = computed(() => store.state.game.phase);
+const finished = computed(() => phase.value === PHASES.FINISHED);
+const groups = computed(() => store.state.game.groups);
+const winner = computed(() => groups.value.find(group =>
+  group.id === store.state.game.winnerGroupId));
+const winnerNames = computed(() => store.state.game.winnerGroupIds.map(id => groups.value.find(g =>
+  g.id === id)?.name).filter(Boolean).join(', '));
+const winnerDotStyle = computed(() => ({ background: winner.value?.color }));
 
 // строка группы: сколько осталось бойцов и зданий, выбыла ли группа
-const groupRows = computed(() => groups.value.map((group) => {
-  const observed = group.id === store.state.game.buildGroupId || finished.value
-  const entities = (observed ? store.state.game.entities : store.getters['game/getVisibleEntities']).filter((entity) => entity.groupId === group.id)
+const groupRows = computed(() => groups.value.map(group => {
+  const observed = group.id === store.state.game.buildGroupId || finished.value;
+  const entities = (observed ? store.state.game.entities : store.getters['game/getVisibleEntities'])
+    .filter(entity => entity.groupId === group.id);
+  const units = entities.filter(isUnit).length;
+  const buildings = entities.filter(isBuilding).length;
+  const countLabel = `${units} бойц. · ${buildings} зд.${observed ? '' : ' (видно)'}`;
   return {
     id: group.id,
     name: group.name,
     resources: group.resources,
     dotStyle: { background: group.color },
     observed,
-    units: entities.filter(isUnit).length,
-    buildings: entities.filter(isBuilding).length,
-    classes: { 'game-page__group--eliminated': observed && !entities.length },
-  }
-}))
-
-const phaseLabel = computed(() => PHASE_LABELS[phase.value])
-const pauseLabel = computed(() => PAUSE_LABELS[phase.value] ?? 'Запустить')
+    units,
+    buildings,
+    countLabel,
+    classes: {
+      'game-page__group--eliminated': observed && !entities.length
+    }
+  };
+}));
+const phaseLabel = computed(() => PHASE_LABELS[phase.value]);
+const pauseLabel = computed(() => PAUSE_LABELS[phase.value] ?? 'Запустить');
 const timeLabel = computed(() => {
-  const time = Math.floor(store.state.game.elapsedSeconds)
-  return `${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}`
-})
+  const time = Math.floor(store.state.game.elapsedSeconds);
+  return `${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}`;
+});
 
 // заново - новая партия с тем же числом кланов
-const restart = () => store.dispatch('game/newGame')
-const togglePause = () => store.dispatch('game/togglePause')
-const addGroup = () => store.dispatch('game/addGroup')
+const restart = () => store.dispatch('game/newGame');
+const togglePause = () => store.dispatch('game/togglePause');
+const addGroup = () => store.dispatch('game/addGroup');
 
 // пробел - пауза, но не когда фокус на кнопке или списке
-const onKeydown = (event) => {
-  if (event.code !== 'Space' || event.repeat || event.target.closest('button, select, input, textarea')) return
-  event.preventDefault()
-  togglePause()
-}
-
-onMounted(() => window.addEventListener('keydown', onKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+const onKeydown = event => {
+  if (event.code !== 'Space' || event.repeat
+    || event.target.closest('button, select, input, textarea')) {
+    return;
+  }
+  event.preventDefault();
+  togglePause();
+};
+onMounted(() => window.addEventListener('keydown', onKeydown));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 </script>
 
 <style scoped lang="scss">
@@ -183,7 +208,6 @@ $minimap-width: 168px;
   select {
     @include ui.button;
   }
-
   &__build {
     position: absolute;
     top: $gap;
@@ -257,7 +281,6 @@ $minimap-width: 168px;
   &__shortcut {
     opacity: 0.75;
   }
-
   &__divider {
     margin: 12px 0 9px;
     border-top: 1px solid ui.$border;
