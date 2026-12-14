@@ -1,42 +1,54 @@
 <template>
   <Teleport to="body">
-    <div v-if="visible" class="save-load-overlay" @click.self="$emit('close')">
-      <div class="save-load-panel">
-        <h3>Сохранение / Загрузка</h3>
+    <div v-if="visible" class="save-load" @click.self="$emit('close')">
+      <div class="save-load__panel">
+        <h3 class="save-load__title">Сохранение / Загрузка</h3>
 
-        <div class="slots">
+        <div class="save-load__slots">
           <div
             v-for="(slot, index) in slots"
             :key="index"
-            class="slot"
-            :class="{ empty: !slot }"
+            class="save-load__slot"
+            :class="{ 'save-load__slot--empty': !slot }"
           >
-            <div class="slot-info">
+            <div class="save-load__slot-info">
               <strong>Слот {{ index + 1 }}</strong>
-              <span v-if="slot" class="slot-date">
+              <span v-if="slot" class="save-load__slot-date">
                 {{ formatDate(slot.savedAt) }}
               </span>
-              <span v-if="slot" class="slot-time">
+              <span v-if="slot" class="save-load__slot-time">
                 Время игры: {{ formatTime(slot.gameTime) }}
               </span>
-              <span v-if="!slot" class="slot-empty">Пусто</span>
+              <span v-if="!slot" class="save-load__slot-empty">Пусто</span>
             </div>
 
-            <div class="slot-actions">
-              <button class="btn-save" @click="saveToSlot(index)" :disabled="isSaving">
+            <div class="save-load__slot-actions">
+              <button
+                class="save-load__button save-load__button--save"
+                @click="saveToSlot(index)"
+                :disabled="isSaving"
+              >
                 Сохранить
               </button>
-              <button class="btn-load" @click="loadFromSlot(index)" :disabled="!slot || isLoading">
+              <button
+                class="save-load__button save-load__button--load"
+                @click="loadFromSlot(index)"
+                :disabled="!slot || isLoading"
+              >
                 Загрузить
               </button>
-              <button class="btn-delete" @click="deleteSlot(index)" :disabled="!slot">
+              <button
+                class="save-load__button save-load__button--delete"
+                @click="deleteSlot(index)"
+                :disabled="!slot"
+              >
                 Удалить
               </button>
             </div>
           </div>
         </div>
 
-        <button class="close-btn" @click="$emit('close')">Закрыть</button>
+        <button class="save-load__close" @click="$emit('close')">Закрыть</button>
       </div>
     </div>
   </Teleport>
@@ -98,8 +110,8 @@ const formatTime = (seconds) => {
 };
 </script>
 
-<style scoped>
-.save-load-overlay {
+<style scoped lang="scss">
+.save-load {
   position: fixed;
   inset: 0;
   z-index: 10002;
@@ -107,115 +119,118 @@ const formatTime = (seconds) => {
   align-items: center;
   justify-content: center;
   background: rgba(0, 0, 0, 0.7);
-}
 
-.save-load-panel {
-  background: rgba(30, 30, 30, 0.98);
-  border: 2px solid #444;
-  border-radius: 12px;
-  padding: 24px;
-  min-width: 420px;
-  color: #fff;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
-}
+  &__panel {
+    background: rgba(30, 30, 30, 0.98);
+    border: 2px solid #444;
+    border-radius: 12px;
+    padding: 24px;
+    min-width: 420px;
+    color: #fff;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+  }
 
-.save-load-panel h3 {
-  margin: 0 0 16px;
-  text-align: center;
-  font-size: 20px;
-}
+  &__title {
+    margin: 0 0 16px;
+    text-align: center;
+    font-size: 20px;
+  }
 
-.slots {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 16px;
-}
+  &__slots {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
 
-.slot {
-  background: rgba(50, 50, 50, 0.8);
-  border: 1px solid #555;
-  border-radius: 6px;
-  padding: 12px;
-}
+  &__slot {
+    background: rgba(50, 50, 50, 0.8);
+    border: 1px solid #555;
+    border-radius: 6px;
+    padding: 12px;
 
-.slot.empty {
-  opacity: 0.6;
-}
+    &--empty {
+      opacity: 0.6;
+    }
+  }
 
-.slot-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 8px;
-}
+  &__slot-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 8px;
+  }
 
-.slot-date,
-.slot-time {
-  font-size: 12px;
-  color: #aaa;
-}
+  &__slot-date,
+  &__slot-time {
+    font-size: 12px;
+    color: #aaa;
+  }
 
-.slot-empty {
-  font-size: 12px;
-  color: #888;
-  font-style: italic;
-}
+  &__slot-empty {
+    font-size: 12px;
+    color: #888;
+    font-style: italic;
+  }
 
-.slot-actions {
-  display: flex;
-  gap: 8px;
-}
+  &__slot-actions {
+    display: flex;
+    gap: 8px;
+  }
 
-.slot-actions button {
-  flex: 1;
-  padding: 8px 12px;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  color: #fff;
-}
+  &__button {
+    flex: 1;
+    padding: 8px 12px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
 
-.btn-save {
-  background: #2a5;
-}
-.btn-save:hover:not(:disabled) {
-  background: #3b6;
-}
+    &:disabled {
+      background: #555;
+      cursor: not-allowed;
+    }
 
-.btn-load {
-  background: #315779;
-}
-.btn-load:hover:not(:disabled) {
-  background: #3d719e;
-}
+    &--save {
+      background: #2a5;
 
-.btn-delete {
-  background: #a33;
-}
-.btn-delete:hover:not(:disabled) {
-  background: #b44;
-}
+      &:hover:not(:disabled) {
+        background: #3b6;
+      }
+    }
 
-.slot-actions button:disabled {
-  background: #555;
-  cursor: not-allowed;
-}
+    &--load {
+      background: #315779;
 
-.close-btn {
-  width: 100%;
-  padding: 10px;
-  background: #444;
-  color: #fff;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 14px;
-}
+      &:hover:not(:disabled) {
+        background: #3d719e;
+      }
+    }
 
-.close-btn:hover {
-  background: #555;
+    &--delete {
+      background: #a33;
+
+      &:hover:not(:disabled) {
+        background: #b44;
+      }
+    }
+  }
+
+  &__close {
+    width: 100%;
+    padding: 10px;
+    background: #444;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+
+    &:hover {
+      background: #555;
+    }
+  }
 }
 </style>

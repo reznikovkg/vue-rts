@@ -4,7 +4,7 @@
     <div class="game-world__ground" :style="groundStyle"></div>
 
     <TerrainLayer />
-    <FogOfWarLayer />
+    <FogOfWarLayer v-if="!isEditor" />
 
     <template v-for="route in unitRoutes" :key="'p' + route.id">
       <div
@@ -42,7 +42,7 @@
             class="game-result-overlay__button game-result-overlay__button--stats"
             @click="openStats"
           >
-            📊 Статистика
+            Статистика
           </button>
 
           <button
@@ -84,6 +84,7 @@ const units = computed(() => store.state.map.units);
 const buildings = computed(() => store.state.map.buildings);
 const resources = computed(() => store.state.map.resources);
 const markets = computed(() => store.state.map.markets);
+const isEditor = computed(() => store.state.game.mode === "editor");
 
 const activeFog = computed(() => {
   const groupId = String(store.state.game.buildGroup ?? "group1");
@@ -101,6 +102,9 @@ const activeFog = computed(() => {
 
 const isPositionVisible = (position) => {
   if (!position) return false;
+
+  // В редакторе тумана нет: карта видна целиком
+  if (isEditor.value) return true;
 
   const x = Math.round(position.x / GRID_STEP);
   const y = Math.round(position.y / GRID_STEP);
@@ -281,41 +285,67 @@ const ghostStyle = computed(() => {
   width: 0;
   height: 0;
   transform-origin: 0 0;
-}
+  will-change: transform;
 
-.game-world__outer-ground {
-  position: absolute;
-  left: -5000px;
-  top: -5000px;
-  width: 10000px;
-  height: 10000px;
-  background: #1a1a1a;
-}
+  &__outer-ground {
+    position: absolute;
+    left: -20000px;
+    top: -20000px;
+    width: 40000px;
+    height: 40000px;
+    background: #c0c0c0;
+    pointer-events: none;
+  }
 
-.game-world__ground {
-  position: absolute;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-}
+  &__ground {
+    position: absolute;
+    background-color: #557747;
+    background-image:
+      radial-gradient(
+        ellipse at 20% 30%,
+        rgba(139, 160, 91, 0.28) 0%,
+        transparent 38%
+      ),
+      radial-gradient(
+        ellipse at 75% 65%,
+        rgba(35, 83, 43, 0.25) 0%,
+        transparent 42%
+      ),
+      radial-gradient(
+        ellipse at 45% 85%,
+        rgba(173, 157, 94, 0.16) 0%,
+        transparent 35%
+      ),
+      repeating-radial-gradient(
+        circle at 30% 40%,
+        rgba(255, 255, 255, 0.025) 0px,
+        rgba(255, 255, 255, 0.025) 2px,
+        transparent 3px,
+        transparent 7px
+      );
+    border: 1px solid rgba(0, 0, 0, 0.6);
+    box-sizing: border-box;
+    pointer-events: none;
+  }
 
-.game-world__path-line {
-  position: absolute;
-  height: 2px;
-  background: rgba(100, 200, 255, 0.6);
-  transform-origin: 0 50%;
-  pointer-events: none;
-}
+  &__path-line {
+    position: absolute;
+    height: 0;
+    border-top: 2px dashed rgba(255, 220, 80, 0.65);
+    pointer-events: none;
+  }
 
-.game-world__ghost {
-  position: absolute;
-  border: 2px dashed rgba(100, 200, 100, 0.8);
-  background: rgba(100, 200, 100, 0.15);
-  pointer-events: none;
+  &__ghost {
+    position: absolute;
+    background: rgba(110, 220, 130, 0.35);
+    border: 2px solid rgba(80, 200, 100, 0.9);
+    box-sizing: border-box;
+    pointer-events: none;
 
-  &--invalid {
-    border-color: rgba(200, 100, 100, 0.8);
-    background: rgba(200, 100, 100, 0.15);
+    &--invalid {
+      background: rgba(230, 90, 90, 0.35);
+      border-color: rgba(220, 70, 70, 0.9);
+    }
   }
 }
 

@@ -39,6 +39,8 @@ export default {
     selectedBuildingId: null,
     // Выбранный объект с ресурсами (клик по лесу, камню, руде или золоту)
     selectedResourceId: null,
+    // Выбранный нейтральный рынок
+    selectedMarketId: null,
     activeMarketId: null,
     activeMarketGroupId: null,
     // Зажатые клавиши камеры
@@ -85,6 +87,7 @@ export default {
     isUnitSelected: (state) => (id) => state.selectedUnitIds.includes(id),
     isBuildingSelected: (state) => (id) => state.selectedBuildingId === id,
     isResourceSelected: (state) => (id) => state.selectedResourceId === id,
+    isMarketSelected: (state) => (id) => state.selectedMarketId === id,
     // Рамка выделения в экранных координатах
     getSelectionRect: (state) => {
       const { start, current, dragged } = state.drag;
@@ -136,11 +139,13 @@ export default {
       state.focusedUnitId = null;
       // Выделение юнитов снимает выбор объекта ресурсов
       state.selectedResourceId = null;
+      state.selectedMarketId = null;
       if (ids.length) state.selectedBuildingId = null;
     },
 
     SET_SELECTED_BUILDING: (state, id) => {
       state.selectedBuildingId = id;
+      state.selectedMarketId = null;
       if (id) {
         state.selectedUnitIds = [];
         state.focusedUnitId = null;
@@ -150,10 +155,21 @@ export default {
 
     SET_SELECTED_RESOURCE: (state, id) => {
       state.selectedResourceId = id;
+      state.selectedMarketId = null;
       if (id) {
         state.selectedUnitIds = [];
         state.focusedUnitId = null;
         state.selectedBuildingId = null;
+      }
+    },
+
+    SET_SELECTED_MARKET: (state, id) => {
+      state.selectedMarketId = id;
+      if (id) {
+        state.selectedUnitIds = [];
+        state.focusedUnitId = null;
+        state.selectedBuildingId = null;
+        state.selectedResourceId = null;
       }
     },
 
@@ -238,6 +254,7 @@ export default {
       state.selectedUnitIds = [];
       state.selectedBuildingId = null;
       state.selectedResourceId = null;
+      state.selectedMarketId = null;
       state.activeMarketId = null;
       state.activeMarketGroupId = null;
       state.focusedUnitId = null;

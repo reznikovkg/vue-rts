@@ -1331,8 +1331,18 @@ export default {
     },
 
     REMOVE_DESTROYED: (state) => {
-      state.units = state.units.filter((unit) => unit.hp > 0);
-      state.buildings = state.buildings.filter((building) => building.hp > 0);
+      const aliveUnits = state.units.filter((unit) => unit.hp > 0);
+      const aliveBuildings = state.buildings.filter(
+        (building) => building.hp > 0,
+      );
+
+      if (aliveUnits.length !== state.units.length) {
+        state.units = aliveUnits;
+      }
+
+      if (aliveBuildings.length !== state.buildings.length) {
+        state.buildings = aliveBuildings;
+      }
     },
 
     SELF_DESTRUCT: (state, unitIds) => {

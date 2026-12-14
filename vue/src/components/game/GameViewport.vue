@@ -28,7 +28,7 @@
       :max-hp="b.maxHp"
       :screen="b.screen"
       :width="b.width ?? b.size"
-      :offset="(b.height ?? b.size) / 4 + HEALTH_BAR.buildingOffset"
+      :offset="buildingBarOffset(b)"
       :style="{ zIndex: Z_INDEX.HEALTH_BAR }"
     />
 
@@ -59,15 +59,15 @@
         </button>
 
         <button class="game-viewport__action" @click="openSaveLoadPanel">
-          💾 Сохранить
+          Сохранить
         </button>
 
         <button class="game-viewport__action" @click="openSaveLoadPanel">
-          📂 Загрузить
+          Загрузить
         </button>
 
         <button class="game-viewport__action" @click="store.commit('game/SET_SHOW_STATS', true)">
-          📊 Статистика
+          Статистика
         </button>
       </div>
     </div>
@@ -82,7 +82,7 @@
 
         <div class="game-viewport__gameover-buttons">
           <button class="game-viewport__action game-viewport__action--stats" @click="openStats">
-            📊 Статистика
+            Статистика
           </button>
 
           <button class="game-viewport__action game-viewport__action--primary" @click="restartScenario">
@@ -220,6 +220,7 @@ import SaveLoadPanel from "./SaveLoadPanel.vue";
 import StatsScreen from "./StatsScreen.vue";
 import { useGameLoop } from "@/composables/useGameLoop";
 import { Z_INDEX, HEALTH_BAR, GRID_STEP } from "@/config/game";
+import { ISO_Y, buildingDepth } from "@/utils/isoBox";
 import { SCENARIOS } from "@/config/scenarios";
 
 const store = useStore();
@@ -414,6 +415,18 @@ const isPositionVisible = (position) => {
 
 const isOwnObject = (object) =>
   String(object.group) === String(store.state.game.buildGroup ?? "group1");
+
+// Полоска здоровья должна быть над объёмным зданием, а не на его грани
+const buildingBarOffset = (building) => {
+  const width = building.width ?? building.size;
+  const height = building.height ?? building.size;
+
+  return (
+    buildingDepth(building.type) +
+    ((width + height) / 2) * ISO_Y +
+    HEALTH_BAR.buildingOffset / 2
+  );
+};
 
 const isBarVisible = (object, isFocused) => {
   if (isFocused) return true;

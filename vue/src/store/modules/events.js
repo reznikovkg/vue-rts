@@ -163,6 +163,13 @@ export default {
           return;
         }
 
+        if (event.type === EVENT_TYPE.SELECT_MARKET) {
+          commit("game/SET_SELECTED_MARKET", event.payload.marketId, {
+            root: true,
+          });
+          return;
+        }
+
         if (event.type === EVENT_TYPE.MOVE_UNITS) {
           const { unitIds, target } = event.payload;
           // Формация считается геттером: dispatch вернул бы Promise
@@ -349,6 +356,14 @@ export default {
       dispatch("pushEvent", {
         type: EVENT_TYPE.SELECT_RESOURCE,
         payload: { resourceId },
+      });
+    },
+
+    // События ввода: клик ЛКМ по рынку — выделяем его рамкой
+    clickMarket: ({ dispatch }, marketId) => {
+      dispatch("pushEvent", {
+        type: EVENT_TYPE.SELECT_MARKET,
+        payload: { marketId },
       });
     },
 

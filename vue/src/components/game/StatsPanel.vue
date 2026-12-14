@@ -413,7 +413,7 @@ const sendToDepot = () => {
 <style scoped lang="scss">
 .stats-panel {
   position: absolute;
-  left: 24px;
+  right: 24px;
   bottom: 24px;
   padding: 1vw 1.2vw;
   background: rgba(15, 15, 15, 0.82);
@@ -426,7 +426,7 @@ const sendToDepot = () => {
   line-height: 1.45;
   pointer-events: none;
   min-width: clamp(260px, 18vw, 460px);
-  max-height: calc(100vh - 190px);
+  max-height: calc(100vh - 440px);
   overflow: hidden;
 
   &__title {

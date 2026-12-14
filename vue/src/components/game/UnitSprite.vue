@@ -17,18 +17,18 @@
       <div class="unit-sprite__face unit-sprite__face--right"></div>
       
       <!-- Лук для лучника -->
-      <div v-if="unit.type === 'archer'" class="unit-sprite__weapon unit-sprite__bow">
+      <div v-if="unit.type === 'archer'" class="unit-sprite__weapon unit-sprite__weapon--bow">
         <div class="unit-sprite__bow-string"></div>
       </div>
-      
+
       <!-- Меч для мечника -->
-      <div v-if="unit.type === 'swordsman'" class="unit-sprite__weapon unit-sprite__sword"></div>
-      
+      <div v-if="unit.type === 'swordsman'" class="unit-sprite__weapon unit-sprite__weapon--sword"></div>
+
       <!-- Топор для тяжёлого -->
-      <div v-if="unit.type === 'heavy'" class="unit-sprite__weapon unit-sprite__axe"></div>
-      
+      <div v-if="unit.type === 'heavy'" class="unit-sprite__weapon unit-sprite__weapon--axe"></div>
+
       <!-- Кирка для рабочего -->
-      <div v-if="unit.type === 'worker'" class="unit-sprite__weapon unit-sprite__pickaxe"></div>
+      <div v-if="unit.type === 'worker'" class="unit-sprite__weapon unit-sprite__weapon--pickaxe"></div>
     </div>
   </div>
 </template>
@@ -116,87 +116,87 @@ const onClick = (event) => {
     top: 50%;
     transform: translateY(-50%);
     pointer-events: none;
-  }
 
-  // Лук для лучника
-  &__bow {
-    width: 6px;
-    height: 28px;
-    background: #8b5a2b;
-    border-radius: 3px 3px 0 0;
-    border: 2px solid #6b4420;
-    border-bottom: none;
+    // Лук для лучника
+    &--bow {
+      width: 6px;
+      height: 28px;
+      background: #8b5a2b;
+      border-radius: 3px 3px 0 0;
+      border: 2px solid #6b4420;
+      border-bottom: none;
 
-    &::before {
-      content: '';
-      position: absolute;
-      left: 50%;
-      top: 2px;
-      width: 2px;
-      height: 24px;
-      background: #d0d0d0;
-      transform: translateX(-50%);
+      &::before {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 2px;
+        width: 2px;
+        height: 24px;
+        background: #d0d0d0;
+        transform: translateX(-50%);
+      }
     }
-  }
 
-  // Меч для мечника
-  &__sword {
-    width: 4px;
-    height: 22px;
-    background: #c0c0c0;
-    border-radius: 2px 2px 0 0;
-    border: 1px solid #909090;
+    // Меч для мечника
+    &--sword {
+      width: 4px;
+      height: 22px;
+      background: #c0c0c0;
+      border-radius: 2px 2px 0 0;
+      border: 1px solid #909090;
 
-    &::after {
-      content: '';
-      position: absolute;
-      bottom: -4px;
-      left: 50%;
-      width: 10px;
-      height: 4px;
+      &::after {
+        content: '';
+        position: absolute;
+        bottom: -4px;
+        left: 50%;
+        width: 10px;
+        height: 4px;
+        background: #6b4420;
+        transform: translateX(-50%);
+        border-radius: 2px;
+      }
+    }
+
+    // Топор для тяжёлого
+    &--axe {
+      width: 4px;
+      height: 20px;
       background: #6b4420;
-      transform: translateX(-50%);
       border-radius: 2px;
+
+      &::before {
+        content: '';
+        position: absolute;
+        top: -2px;
+        left: -4px;
+        width: 12px;
+        height: 10px;
+        background: #808080;
+        border-radius: 2px;
+        border: 1px solid #606060;
+      }
     }
-  }
 
-  // Топор для тяжёлого
-  &__axe {
-    width: 4px;
-    height: 20px;
-    background: #6b4420;
-    border-radius: 2px;
-
-    &::before {
-      content: '';
-      position: absolute;
-      top: -2px;
-      left: -4px;
-      width: 12px;
-      height: 10px;
-      background: #808080;
+    // Кирка для рабочего
+    &--pickaxe {
+      width: 4px;
+      height: 18px;
+      background: #6b4420;
       border-radius: 2px;
-      border: 1px solid #606060;
-    }
-  }
 
-  // Кирка для рабочего
-  &__pickaxe {
-    width: 4px;
-    height: 18px;
-    background: #6b4420;
-    border-radius: 2px;
-
-    &::before {
-      content: '';
-      position: absolute;
-      top: -2px;
-      left: -6px;
-      width: 16px;
-      height: 6px;
-      background: #808080;
-      border-radius: 3px;
-      border: 1px solid #606060;
+      &::before {
+        content: '';
+        position: absolute;
+        top: -2px;
+        left: -6px;
+        width: 16px;
+        height: 6px;
+        background: #808080;
+        border-radius: 3px;
+        border: 1px solid #606060;
+      }
     }
   }
 
