@@ -2,6 +2,16 @@
   Index
 
   <div>
+    <RouterLink :to="{ name: $routes.GAME }">
+     Играть
+    </RouterLink>
+  </div>
+
+  <div>
+    <RouterLink :to="{ name: $routes.EDITOR }">Редактор карты</RouterLink>
+  </div>
+
+  <div>
     <RouterLink :to="{ name: $routes.EXAMPLE }">
      To Example
     </RouterLink>

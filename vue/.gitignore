@@ -22,3 +22,13 @@ pnpm-debug.log*
 *.njsproj
 *.sln
 *.sw?
+
+# Local tests
+*.test.*
+*.spec.*
+__tests__/
+test/
+tests/
+spec/
+specs/
+coverage/
