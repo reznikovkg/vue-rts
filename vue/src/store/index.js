@@ -1,42 +1,21 @@
 import { createStore } from 'vuex'
-import list from './list'
 
-const MUTATIONS = {
-  INCREMENT: 'INCREMENT',
-  SET_COUNT: 'SET_COUNT',
-}
+import game from './modules/game'
+import map from './modules/map'
+import events from './modules/events'
+import editor from './modules/editor'
+import frame from './modules/frame'
+import save from './modules/save'
+import stats from './modules/stats'
 
 export default createStore({
-  state () {
-    return {
-      count: 0
-    }
-  },
-  getters: {
-    getCount: (state) => state.count,
-    getCount2: (state) => state.count * 2,
-    // getList: (state) => [4, 3]
-  },
-  mutations: {
-    [MUTATIONS.INCREMENT]: (state, value) => {
-      state.count += value
-    },
-    [MUTATIONS.SET_COUNT]: (state, value) => {
-      state.count = value
-    },
-  },
-  actions: {
-    runIncrement: (store, value) => {
-      store.commit(MUTATIONS.INCREMENT, value)
-    },
-    setCount: (store, payload) => {
-      const { value, timeout = 0 } = payload
-      setTimeout(() => {
-        store.commit(MUTATIONS.SET_COUNT, value)
-      }, timeout)
-    },
-  },
   modules: {
-    list
+    game,
+    map,
+    events,
+    editor,
+    frame,
+    save,
+    stats
   }
 })
