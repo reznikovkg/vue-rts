@@ -1,0 +1,65 @@
+@forward 'variables';
+@use 'variables' as *;
+
+@mixin iso-flat {
+  transform: $iso-transform;
+}
+
+@mixin when-state($block, $state, $property, $value) {
+  .#{$block}--#{$state} > & {
+    #{$property}: $value;
+  }
+}
+
+@mixin when-selected($block, $property, $value: $selected-color) {
+  @include when-state($block, 'selected', $property, $value);
+}
+
+@mixin outlined($block, $radius: null) {
+  border: $outline-width solid $outline-color;
+  border-radius: $radius;
+
+  @include when-selected($block, border-color);
+}
+
+@mixin face($block) {
+  position: absolute;
+
+  @include outlined($block);
+}
+
+@mixin wall($dark: false) {
+  transform-origin: 0 0;
+
+  @if $dark {
+    background-image: linear-gradient($wall-shade-dark, $wall-shade-dark);
+  } @else {
+    background-image: linear-gradient($wall-shade, $wall-shade);
+  }
+}
+
+@mixin line($style: solid, $color: $outline-color) {
+  position: absolute;
+  height: 0;
+  margin-top: -1px;
+  border-top: $outline-width $style $color;
+}
+
+@mixin status-bar {
+  position: absolute;
+  left: 50%;
+  height: 6px;
+  border: $outline-width solid $outline-color;
+  background: $hp-bar-background;
+  transform: translateX(-50%);
+}
+
+@mixin target-mark($color) {
+  position: absolute;
+  width: 16px;
+  height: 8px;
+  margin: -4px 0 0 -8px;
+  border: $outline-width solid $color;
+  border-radius: 50%;
+  pointer-events: none;
+}
