@@ -18,14 +18,14 @@ import { modeNames, validRule, objective, type VictoryRule } from '@/game/victor
 const rule = defineModel<VictoryRule>({ required: true })
 </script>
 <style scoped lang="scss">
+@use '@/assets/styles/variables' as ui;
+
 .victory-settings {
-  margin: .5rem 0;
+  margin: 0.5rem 0;
 
   &__label {
-    display: flex;
-    align-items: center;
-    gap: .5rem;
-    margin-bottom: .4rem;
+    @include ui.row(0.5rem);
+    margin-bottom: 0.4rem;
   }
 
   &__input {

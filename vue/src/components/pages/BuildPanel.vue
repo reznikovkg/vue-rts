@@ -52,7 +52,10 @@ const choose = (plan: ReturnType<typeof makePlan>) => {
 </script>
 
 <style scoped lang="scss">
-.construction, .construction-toggle {
+@use '@/assets/styles/variables' as ui;
+
+.construction,
+.construction-toggle {
   position: absolute;
   bottom: var(--gutter);
   right: var(--gutter);
@@ -60,15 +63,19 @@ const choose = (plan: ReturnType<typeof makePlan>) => {
 
 .construction-toggle {
   display: none;
+
+  @include ui.compact {
+    display: flex;
+    bottom: var(--tray-top);
+  }
 }
 
 .construction {
-  width: var(--build-size);
-  height: var(--build-size);
-  padding: 12px;
+  @include ui.square(var(--build-size));
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 8px;
+  padding: 12px;
 
   .frame-title {
     font-size: 16px;
@@ -80,62 +87,51 @@ const choose = (plan: ReturnType<typeof makePlan>) => {
     grid-template-rows: repeat(2, minmax(0, 1fr));
     gap: 5px;
   }
-}
 
-.construction__cost, .construction__cost span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.construction {
   &__cost {
+    @include ui.row(10px);
+    justify-content: center;
     position: absolute;
     bottom: calc(100% + 10px);
     right: 0;
+    padding: 9px 13px;
+    font-size: 12px;
     white-space: nowrap;
     pointer-events: none;
-    padding: 9px 13px;
-    gap: 10px;
 
     b {
-      color: var(--gold);
+      color: ui.$gold;
     }
 
     svg {
-      width: 22px;
-      height: 22px;
+      @include ui.square(22px);
     }
+  }
 
-    .construction__cost-item--short {
+  &__cost-item {
+    @include ui.row(6px);
+    justify-content: center;
+    color: ui.$muted;
+
+    &--short {
       color: #ffa08a;
     }
   }
-}
 
-@media (max-width: 760px), (max-height: 550px) {
-  .construction-toggle {
-    display: flex;
-    bottom: var(--tray-top);
-  }
-
-  .construction {
+  @include ui.compact {
     display: none;
     bottom: calc(var(--tray-top) + 45px);
     max-height: calc(100% - var(--tray-top) - 50px);
     overflow: auto;
-  }
 
-  .construction--expanded {
-    display: grid;
-    grid-template-rows: auto minmax(125px, 1fr);
-  }
+    &--expanded {
+      display: grid;
+      grid-template-rows: auto minmax(125px, 1fr);
+    }
 
-  .construction__cost {
-    display: none;
+    &__cost {
+      display: none;
+    }
   }
 }
 </style>

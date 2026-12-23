@@ -89,49 +89,44 @@ const queueLine = computed(() => [targetScreen.value, ...queuePoints.value]
 </script>
 
 <style scoped lang="scss">
-@use '../../assets/styles/variables' as palette;
-
-.unit {
-  &:focus:not(:focus-visible) {
-    outline: none;
-  }
-}
+@use '@/assets/styles/variables' as ui;
 
 .queue {
   &__line {
     fill: none;
-    stroke: palette.$color-selection;
+    stroke: ui.$color-selection;
     stroke-width: 1.5;
     stroke-dasharray: 6 4;
   }
 
   &__marker {
     fill: #243421;
-    stroke: palette.$color-selection;
+    stroke: ui.$color-selection;
     stroke-width: 1.5;
   }
 
   &__number {
-    fill: palette.$color-selection;
+    fill: ui.$color-selection;
     font-size: 10px;
   }
 }
 
 .unit {
-  &__destination {
-    fill: none;
-    stroke: palette.$color-selection;
-    stroke-width: 2;
+  @include ui.health-bar;
+
+  &:focus:not(:focus-visible) {
+    outline: none;
   }
 
+  &__destination,
   &__selection {
     fill: none;
-    stroke: palette.$color-selection;
+    stroke: ui.$color-selection;
     stroke-width: 2;
   }
 
   &__direction {
-    fill: palette.$color-selection;
+    fill: ui.$color-selection;
   }
 
   &__shadow {
@@ -143,20 +138,12 @@ const queueLine = computed(() => [targetScreen.value, ...queuePoints.value]
     fill: transparent;
   }
 
-  &__health-track {
-    fill: palette.$color-health-track;
-  }
-
-  &__health-gloss {
-    fill: url(#hp-gloss);
-  }
-
   &__gather-track {
     fill: #303b31;
   }
 
   &__gather-value {
-    fill: palette.$color-selection;
+    fill: ui.$color-selection;
   }
 }
 </style>

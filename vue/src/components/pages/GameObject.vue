@@ -74,12 +74,14 @@ const stockWidth = computed(() => slotWidth.value * resourceTypes.length)
 </script>
 
 <style scoped lang="scss">
-@use '../../assets/styles/variables' as palette;
+@use '@/assets/styles/variables' as ui;
 
 .building {
   &__warehouse-stock use {
     filter: brightness(1.35);
   }
+
+  @include ui.health-bar;
 
   &:focus:not(:focus-visible) {
     outline: none;
@@ -91,16 +93,8 @@ const stockWidth = computed(() => slotWidth.value * resourceTypes.length)
     stroke: none;
 
     &--selected {
-      stroke: palette.$color-selection;
+      stroke: ui.$color-selection;
     }
-  }
-
-  &__health-track {
-    fill: palette.$color-health-track;
-  }
-
-  &__health-gloss {
-    fill: url(#hp-gloss);
   }
 
   &__stock-background {
@@ -109,9 +103,8 @@ const stockWidth = computed(() => slotWidth.value * resourceTypes.length)
   }
 
   &__stock-label {
-    fill: palette.$color-selection;
+    fill: ui.$color-selection;
     font-size: 11px;
   }
-
 }
 </style>

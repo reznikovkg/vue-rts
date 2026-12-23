@@ -37,21 +37,26 @@ const expanded = ref(!window.matchMedia('(max-width: 760px), (max-height: 550px)
 </script>
 
 <style scoped lang="scss">
-@use '../../assets/styles/variables' as palette;
+@use '@/assets/styles/variables' as ui;
 
 .nations {
   position: absolute;
   top: var(--gutter);
   left: var(--gutter);
-  width: 222px;
-  max-height: calc(100% - var(--dock) - 48px);
   display: flex;
   flex-direction: column;
+  width: 222px;
+  max-height: calc(100% - var(--dock) - 48px);
   padding: 10px 12px 12px;
+
+  &:has([aria-expanded="false"]) {
+    width: 135px;
+    padding-block: 8px;
+  }
 
   .frame-title {
     width: 100%;
-    font: bold 17px var(--title);
+    font: bold 17px ui.$title-font;
     justify-content: flex-start;
 
     svg:last-child {
@@ -64,90 +69,81 @@ const expanded = ref(!window.matchMedia('(max-width: 760px), (max-height: 550px)
     }
   }
 
-  &:has([aria-expanded="false"]) {
-    width: 135px;
-    padding-block: 8px;
+  ul {
+    padding: 0;
+    overflow: auto;
+    margin-top: 6px;
+    border-top: ui.$rule;
   }
 
-  .nations__politics {
+  &__nation {
+    display: grid;
+    grid-template-columns: 21px minmax(0, 1fr) 44px auto;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 2px;
+    font-size: 13px;
+
+    & + & {
+      border-top: 1px solid #ffffff0f;
+    }
+
+    .crest {
+      width: 19px;
+      height: 23px;
+    }
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    b {
+      text-align: right;
+      min-width: 21px;
+    }
+  }
+
+  &__nation--own,
+  &__you {
+    color: ui.$gold;
+  }
+
+  &__ally {
+    color: ui.$color-ally;
+  }
+
+  &__enemy {
+    color: ui.$color-enemy;
+  }
+
+  &__politics {
     margin-top: 8px;
-    color: var(--gold);
+    color: ui.$gold;
     padding-block: 5px;
 
     svg:last-child {
       width: 14px;
     }
   }
-}
 
-ul {
-  padding: 0;
-  overflow: auto;
-  margin-top: 6px;
-  border-top: 1px solid var(--rule);
-}
-
-li {
-  display: grid;
-  grid-template-columns: 21px minmax(0, 1fr) 44px auto;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 2px;
-  font-size: 13px;
-
-  & + li {
-    border-top: 1px solid #ffffff0f;
-  }
-
-  .crest {
-    width: 19px;
-    height: 23px;
-  }
-
-  span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  b {
-    text-align: right;
-    min-width: 21px;
-  }
-
-  &.nations__nation--own, .nations__you {
-    color: var(--gold);
-  }
-
-  .nations__ally {
-    color: palette.$color-ally;
-  }
-
-  .nations__enemy {
-    color: palette.$color-enemy;
-  }
-}
-
-@media (max-width: 860px) {
-  .nations {
+  @media (max-width: 860px) {
     width: 194px;
     padding: 9px;
+
+    &__nation {
+      gap: 5px;
+    }
   }
 
-  li {
-    gap: 5px;
-  }
-}
-
-@media (max-width: 760px), (max-height: 550px) {
-  .nations {
+  @include ui.compact {
     max-height: calc(100% - 25px);
     z-index: 1;
-  }
 
-  .nations:has([aria-expanded="false"]) {
-    padding: 6px 9px;
-    width: 135px;
+    &:has([aria-expanded="false"]) {
+      padding: 6px 9px;
+    }
   }
 }
 </style>

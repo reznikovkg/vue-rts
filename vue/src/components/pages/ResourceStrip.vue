@@ -24,29 +24,28 @@ defineProps<{ stock: ResourceStock }>()
 </script>
 
 <style scoped lang="scss">
+@use '@/assets/styles/variables' as ui;
+
 .resource-strip {
   display: flex;
+  align-items: center;
   padding: 0;
   list-style: none;
-  align-items: center;
   font-variant-numeric: tabular-nums;
 
   &__item {
-    display: flex;
-    align-items: center;
-    gap: .28em;
-    padding: 0 .58em;
+    @include ui.row(0.28em);
+    padding: 0 0.58em;
     font-weight: 700;
     line-height: 1;
-  }
 
-  &__item + &__item {
-    border-left: 1px solid var(--rule);
+    & + & {
+      border-left: ui.$rule;
+    }
   }
 
   svg {
-    width: 2em;
-    height: 2em;
+    @include ui.square(2em);
   }
 }
 </style>

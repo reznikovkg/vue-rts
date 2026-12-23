@@ -13,6 +13,8 @@ const percent = computed(() => props.health / props.max * 100)
 </script>
 
 <style scoped lang="scss">
+@use '@/assets/styles/variables' as ui;
+
 .health {
   position: relative;
   margin-top: 7px;
@@ -44,7 +46,7 @@ const percent = computed(() => props.health / props.max * 100)
     inset: 0;
     display: grid;
     place-items: center;
-    font: bold 12px 'Trebuchet MS', Arial, sans-serif;
+    font: bold 12px ui.$font;
     color: #fffbe6;
     text-shadow: 0 1px 2px #000, 0 0 4px #000;
   }

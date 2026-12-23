@@ -350,7 +350,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
-@use '../../assets/styles/variables' as palette;
+@use '@/assets/styles/variables' as ui;
 
 .game-map {
   position: absolute;
@@ -366,8 +366,8 @@ onUnmounted(() => {
 
   &__selection-box {
     position: absolute;
-    border: 1px solid palette.$color-selection;
-    background: rgba(255, 224, 138, 0.12);
+    border: 1px solid ui.$color-selection;
+    background: rgba(ui.$color-selection, 0.12);
     pointer-events: none;
   }
 
@@ -391,7 +391,7 @@ onUnmounted(() => {
     stroke-width: 0.8;
 
     &--axis {
-      stroke: #fff3b7;
+      stroke: ui.$color-axis;
       stroke-width: 2;
     }
 
@@ -431,20 +431,19 @@ onUnmounted(() => {
   }
 
   &__axes {
-    fill: #fff3b7;
+    fill: ui.$color-axis;
     font-size: 13px;
   }
 
   &__fog-unknown {
-    fill: palette.$color-fog-unknown;
-    stroke: palette.$color-fog-unknown;
+    fill: ui.$color-fog-unknown;
+    stroke: ui.$color-fog-unknown;
     stroke-width: .6;
   }
 
   &__fog-explored {
-    fill: palette.$color-fog-explored;
-    opacity: .58;
+    fill: ui.$color-fog-explored;
+    opacity: ui.$fog-opacity;
   }
-
 }
 </style>
