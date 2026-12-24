@@ -1,34 +1,17 @@
 <template>
   <main class="menu">
-    <MenuLandscape />
-    <div v-if="!page" class="menu__home">
-      <div class="crest">
-        <svg width="66" height="58" viewBox="0 0 66 58" fill="none" aria-hidden="true">
-          <path d="M33 2L58 10 54 36 33 55 12 36 8 10Z" fill="#132638" stroke="currentColor" stroke-width="2" />
-          <path d="M33 7L53 14 49 34 33 49 17 34 13 14Z" stroke="currentColor" opacity=".55" />
-          <path d="M19 18L29 24 33 14 37 24 47 18 42 32H24ZM25 35H41L33 41Z" fill="currentColor" />
-        </svg>
-      </div>
-      <h1>Битва <span>кланов</span></h1>
-      <nav aria-label="Главное меню">
-        <RouterLink v-if="resume" class="choice primary" :to="{ name: $routes.GAME }">
-          <HudIcon name="play" />Продолжить<HudIcon name="arrow" />
-        </RouterLink>
-        <button class="choice" :class="{ primary: !resume }" @click="page = 'setup'">
-          <HudIcon name="battle" />Новая игра<HudIcon name="arrow" />
-        </button>
-        <button class="choice" @click="page = 'load'">
-          <HudIcon name="load" />Загрузить игру<HudIcon name="arrow" />
-        </button>
-        <RouterLink class="choice" :to="{ name: $routes.EDITOR }">
-          <HudIcon name="editor" />Редактор карты<HudIcon name="arrow" />
-        </RouterLink>
-      </nav>
-      <div class="links">
-        <button @click="page = 'troops'"><HudIcon name="book" />Войска</button>
-        <button @click="page = 'help'"><HudIcon name="keys" />Управление</button>
-      </div>
-    </div>
+    <nav v-if="!page" class="menu__home" aria-label="Главное меню">
+      <RouterLink v-if="resume" class="choice primary" :to="{ name: $routes.GAME }">
+        Продолжить
+      </RouterLink>
+      <button class="choice" :class="{ primary: !resume }" @click="page = 'setup'">
+        Новая игра
+      </button>
+      <button class="choice" @click="page = 'load'">Загрузить игру</button>
+      <RouterLink class="choice" :to="{ name: $routes.EDITOR }">Редактор карты</RouterLink>
+      <button class="choice" @click="page = 'troops'">Войска</button>
+      <button class="choice" @click="page = 'help'">Управление</button>
+    </nav>
 
     <section v-else class="sheet" :class="{ 'sheet--wide': page === 'troops' }">
       <button class="back" @click="page = ''"><HudIcon name="back" />В меню</button>
@@ -90,7 +73,6 @@ import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import { useStore } from 'vuex';
 import { useRouter } from 'vue-router';
 import HudIcon from '@/components/game/HudIcon.vue';
-import MenuLandscape from '@/components/game/MenuLandscape.vue';
 import VictorySettings from '@/components/game/VictorySettings.vue';
 import SaveLoadPanel from '@/components/game/SaveLoadPanel.vue';
 import UnitIcon from '@/components/game/UnitIcon.vue';
@@ -168,46 +150,17 @@ for (const building of Object.values(BUILDING_TYPES)) {
   display: flex;
   padding: 32px 0;
   overflow: auto;
-  background: #071322;
+  background: #000;
   color: #f5f0e2;
   color-scheme: dark;
 }
-.menu__home, .sheet {
-  position: relative;
-  width: min(390px, 90%);
-  margin: auto auto auto clamp(36px, 13vw, 320px);
-}
-.crest, .links, .links button, .back {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.menu__home {
+  display: grid;
   gap: 12px;
+  width: min(320px, 90%);
+  margin: auto;
 }
-.crest, .back, dt { color: #e6be7c; }
-.crest::before, .crest::after {
-  content: '';
-  width: 27%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, #e6be7c);
-}
-.crest::after { transform: rotate(180deg); }
-h1 {
-  margin: 20px 0 clamp(28px, 5vh, 60px);
-  text-align: center;
-  text-shadow: 0 4px 18px #041220;
-  font: bold clamp(33px, 6vw, 52px)/1.07 Georgia, serif;
-  letter-spacing: .3em;
-  padding-left: .3em;
-  text-transform: uppercase;
-}
-h1 span {
-  display: block;
-  margin-left: -.2em;
-  font-size: 1.42em;
-  letter-spacing: .025em;
-  color: #f1cf94;
-}
-nav { display: grid; gap: 12px; }
+
 button, select, input {
   font: inherit;
   color: inherit;
@@ -216,38 +169,44 @@ button, select, input {
   cursor: pointer;
 }
 .choice {
-  display: grid;
-  grid-template-columns: 24px 1fr 20px;
+  display: flex;
   align-items: center;
-  gap: 17px;
+  justify-content: center;
+  gap: 12px;
   width: 100%;
-  padding: 0 21px;
-  min-height: 57px;
-  color: inherit;
-  text-align: left;
-  border: 1px solid #405465;
-  background: linear-gradient(105deg, #1d3448f5, #122537f2);
+  min-height: 52px;
+  padding: 8px 16px;
+  border: 1px solid #444;
   border-radius: 6px;
+  background: #191919;
+  color: #fff;
   font-size: 18px;
   font-weight: 600;
-  box-shadow: inset 0 1px 0 #ffffff0f, 0 6px 15px #0512204d;
-  transition: border-color .15s, filter .15s;
+  transition: background-color .15s, border-color .15s;
 }
-.choice svg:first-child { color: #e5bf7d; }
-.choice svg:last-child { opacity: .63; width: 18px; }
+
+.choice:hover:not(:disabled) {
+  background: #303030;
+  border-color: #bbb;
+}
+
 .choice.primary {
-  color: #211a12;
-  border-color: #ffe4a3;
-  background: linear-gradient(#f6d697,#d7a45c);
-  box-shadow: inset 0 0 0 3px #ab71313b, 0 6px 19px #030d1877;
+  background: #edc781;
+  border-color: #edc781;
+  color: #17120a;
 }
-.choice.primary svg { color: inherit; }
+
+.choice.primary:hover:not(:disabled) {
+  background: #ffda95;
+  border-color: #ffda95;
+}
+
 .choice:disabled { opacity: .55; cursor: default; }
-.choice:hover:not(:disabled) { filter: brightness(1.13); border-color: #f7d597; }
-.links { margin-top: 21px; gap: 24px; }
-.links button { gap: 8px; color: #c3d2db; font-size: 15px; padding: 7px 0; }
-.links button:hover, .back:hover { color: #ffdf9a; }
+.back, dt { color: #e6be7c; }
+.back:hover { color: #ffdf9a; }
+
 .sheet {
+  margin: auto;
   width: min(468px, 92%);
   padding: clamp(18px, 3vw, 34px);
   background: #091928f5;
@@ -255,9 +214,9 @@ button, select, input {
   border-radius: 12px;
   box-shadow: 0 18px 70px #03071188;
 }
-.sheet--wide { width: min(730px, 92%); margin-inline: auto; }
+.sheet--wide { width: min(730px, 92%); }
 h2 { font: 34px Georgia, serif; margin: 16px 0 22px; }
-.back { padding: 0; font-size: 15px; }
+.back { display: flex; align-items: center; gap: 12px; padding: 0; font-size: 15px; }
 .sizes {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -294,17 +253,11 @@ dl div {
   font-size: 14px;
 }
 @media (max-width: 860px) {
-  .menu__home, .sheet { margin-inline: auto; }
-  .menu::after { content: ''; position: fixed; inset: 0; background: #030f1c77; }
-  .menu__home, .sheet { z-index: 1; }
   .roster { grid-template-columns: 1fr 1fr; }
   .sizes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-height: 670px) {
   .menu { padding: 16px 0; }
-  h1 { font-size: 34px; margin: 12px 0 23px; }
   .choice { min-height: 46px; }
-  .links { margin-top: 12px; }
-  .crest svg { height: 39px; }
 }
 </style>
