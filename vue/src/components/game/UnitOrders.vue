@@ -1,0 +1,84 @@
+<template>
+  <div class="unit-orders">
+    <template v-for="order in orders" :key="order.id">
+      <div
+          v-for="(style, index) in order.pathStyles"
+          :key="index"
+          class="unit-orders__path-line"
+          :class="{ 'unit-orders__path-line--queued': order.queued }"
+          :style="style" />
+      <div
+          class="unit-orders__target-mark"
+          :class="{ 'unit-orders__target-mark--queued': order.queued }"
+          :style="order.targetStyle" />
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useStore } from 'vuex'
+import { lineStyle, pointStyle, worldToScreen } from '@/game/coords'
+import type { GameEvent, Point, Unit } from '@/game/types'
+
+const store = useStore()
+const selectedUnits = computed<Unit[]>(() => store.getters['selection/getSelectedUnits'])
+
+const toOrder = (id: number, worldPoints: Point[], queued: boolean) => {
+  const points = worldPoints.map(worldToScreen)
+  return {
+    id,
+    queued,
+    targetStyle: pointStyle(points[points.length - 1]),
+    pathStyles: points.slice(1).map((point, index) => lineStyle(points[index], point)),
+  }
+}
+
+const orders = computed(() => {
+  const result = []
+  for (const unit of selectedUnits.value) {
+    const queue: GameEvent[] = store.getters['events/getByActor'](unit.id)
+    let from = unit.position
+    for (const event of queue) {
+      if ((event.type === 'move' || event.type === 'mining') && event.target) {
+        if (event.started && unit.target) {
+          result.push(toOrder(event.id, [unit.position, ...(unit.path ?? [unit.target])], false))
+          from = unit.target
+        } else {
+          result.push(toOrder(event.id, [from, event.target], event.status === 'waiting'))
+          from = event.target
+        }
+      }
+    }
+  }
+  return result
+})
+</script>
+
+<style scoped lang="scss">
+@use '@/assets/styles/mixins' as *;
+
+.unit-orders {
+  &__path-line {
+    transform-origin: left center;
+    pointer-events: none;
+    z-index: $z-orders;
+
+    @include line(dashed, rgba($selected-color, 0.7));
+
+    &--queued {
+      opacity: 0.5;
+    }
+  }
+
+  &__target-mark {
+    z-index: $z-orders;
+
+    @include target-mark($selected-color);
+
+    &--queued {
+      opacity: 0.5;
+    }
+  }
+}
+</style>

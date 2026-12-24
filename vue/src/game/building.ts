@@ -1,0 +1,49 @@
+import { MAP, OBJECT_TYPES } from './config'
+import { isAreaFree, isInsideMap, overlaps, staticFootprint } from './spatial'
+import type { CollisionWorld, Footprint } from './spatial'
+import { bridgesOf, hasSolidTerrainUnder } from './terrain'
+import type { BuildingType, Point } from './types'
+
+export interface BuildingPlacement {
+  position: Point
+  valid: boolean
+  reason: string
+}
+
+export const getBuildingType = (id: string): BuildingType | null => {
+  if (!Object.hasOwn(OBJECT_TYPES, id)) {
+    return null
+  }
+  const type = OBJECT_TYPES[id]
+  return 'size' in type ? type : null
+}
+
+export const getBuildingError = (world: CollisionWorld, area: Footprint): string => {
+  if (!isInsideMap(area)) {
+    return 'За пределами карты'
+  }
+  if (hasSolidTerrainUnder(world.terrainMap, area)) {
+    return 'Неподходящая местность'
+  }
+  if (bridgesOf(world.objects).some((bridge) => overlaps(area, bridge)) || !isAreaFree(world, area)) {
+    return 'Место занято'
+  }
+  return ''
+}
+
+export const getBuildingPlacement = (
+  world: CollisionWorld, typeId: string, point: Point,
+): BuildingPlacement | null => {
+  const type = getBuildingType(typeId)
+  if (!type || !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+    return null
+  }
+  const col = Math.floor((point.x + MAP.width / 2) / MAP.cell)
+  const row = Math.floor((point.y + MAP.height / 2) / MAP.cell)
+  const position = {
+    x: -MAP.width / 2 + (col + type.size / 2) * MAP.cell,
+    y: -MAP.height / 2 + (row + type.size / 2) * MAP.cell,
+  }
+  const reason = getBuildingError(world, staticFootprint({ id: 0, type: typeId, group: 0, position }))
+  return { position, valid: reason === '', reason }
+}

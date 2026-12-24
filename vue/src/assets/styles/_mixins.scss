@@ -1,0 +1,66 @@
+@forward 'variables';
+@use 'variables' as *;
+
+@mixin iso-flat {
+  transform: scaleY(0.5) rotate(45deg);
+}
+
+@mixin when-selected($block, $property, $value: $selected-color) {
+  .#{$block}--selected > & {
+    #{$property}: $value;
+  }
+}
+
+@mixin outlined($block) {
+  border: $outline-width solid $outline-color;
+
+  @include when-selected($block, border-color);
+}
+
+@mixin face($block) {
+  position: absolute;
+
+  @include outlined($block);
+}
+
+@mixin shade($color) {
+  background-image: linear-gradient($color, $color);
+}
+
+@mixin wall($color: $wall-shade) {
+  transform-origin: 0 0;
+
+  @include shade($color);
+}
+
+@mixin button($background, $padding: 6px 12px, $hover: null, $border: 0) {
+  padding: $padding;
+  border: $border;
+  border-radius: $button-radius;
+  background: $background;
+  color: $panel-text-color;
+  cursor: pointer;
+
+  @if $hover {
+    &:hover {
+      background: $hover;
+    }
+  }
+}
+
+@mixin line($style: solid, $color: $outline-color) {
+  position: absolute;
+  height: 0;
+  margin-top: -1px;
+  border-top: $outline-width $style $color;
+}
+
+@mixin target-mark($color) {
+  position: absolute;
+  width: 16px;
+  height: 8px;
+  margin: -4px 0 0 -8px;
+  border: $outline-width solid $color;
+  border-radius: 50%;
+  pointer-events: none;
+}

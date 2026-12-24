@@ -1,0 +1,417 @@
+<template>
+  <div
+      ref="screenView"
+      class="game-field"
+      :class="{ 'game-field--paused': paused }"
+      @mousedown.left.capture="(event) => placeBuilding(event)"
+      @mousedown.left="(event) => startSelect(event)"
+      @mousedown.middle.prevent="(event) => startDrag(event)"
+      @mousedown.right="(event) => startFollow(event)"
+      @contextmenu.prevent
+      @mousemove="(event) => saveMouse(event)"
+      @mouseleave="() => resetMouse()">
+    <div class="game-field__world" :style="worldStyle">
+      <GameGround />
+
+      <template v-if="started">
+        <FogOverlay />
+
+        <div v-for="layer in layers" :key="layer.name" class="game-field__layer" :class="layer.modifier">
+          <TransitionGroup name="destroy">
+            <GameStaticObject
+                v-for="o in layer.objects"
+                :key="o.id"
+                :object="o"
+                :type="OBJECT_TYPES[o.type]"
+                :selected="isHighlighted(o.id)"
+                :fogged="!!o.fogged"
+                :remembered-constructing="!!o.constructing"
+                @select="() => selectObject(o)" />
+          </TransitionGroup>
+        </div>
+
+        <UnitOrders />
+
+        <div
+            v-for="attack in attacks"
+            :key="'attack-line-' + attack.id"
+            class="game-field__attack-line"
+            :style="attack.lineStyle" />
+
+        <TransitionGroup name="destroy">
+          <GameUnit
+              v-for="u in units"
+              :key="u.id"
+              :unit="u"
+              :type="UNIT_TYPES[u.type]"
+              :selected="selectedIds.includes(u.id)"
+              :hidden="!isUnitVisible(u)"
+              @select="(additive) => selectUnit(u.id, additive)" />
+        </TransitionGroup>
+
+        <div
+            v-for="attack in attacks"
+            :key="'attack-mark-' + attack.id"
+            class="game-field__attack-mark"
+            :style="attack.markStyle" />
+
+        <BuildingPreview v-if="buildingPlacement" :type-id="buildingType" :placement="buildingPlacement" />
+      </template>
+    </div>
+
+    <div v-if="selectionBox" class="game-field__selection-box" :style="selectionBoxStyle" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useStore } from 'vuex'
+import BuildingPreview from './BuildingPreview.vue'
+import FogOverlay from './FogOverlay.vue'
+import GameGround from './GameGround.vue'
+import GameStaticObject from './GameStaticObject.vue'
+import GameUnit from './GameUnit.vue'
+import UnitOrders from './UnitOrders.vue'
+import { useWindowEvent } from '@/composables/useWindowEvent'
+import type { BuildingPlacement } from '@/game/building'
+import { CAMERA, OBJECT_TYPES, UNIT_TYPES } from '@/game/config'
+import { clientToView, lineStyle, pointStyle, viewToWorld, worldToScreen } from '@/game/coords'
+import { isPassable, unitIdsInsideBox } from '@/game/spatial'
+import type { ScreenBox } from '@/game/spatial'
+import type { DisplayObject, GameEvent, Point, StaticObject, Unit } from '@/game/types'
+
+const MIN_SELECTION_PX = 5
+const FOLLOW_INTERVAL_MS = 150
+
+const store = useStore()
+const screenView = ref<HTMLElement | null>(null)
+const selectionBox = ref<ScreenBox | null>(null)
+const mouse = { x: 0, y: 0 }
+let mouseInside = false
+let dragging = false
+let dragLast: Point = { x: 0, y: 0 }
+let following = false
+let lastFollowTime = 0
+let selectStart: Point | null = null
+let selectAdditive = false
+
+const started = computed<boolean>(() => store.getters['game/getStarted'])
+const paused = computed<boolean>(() => store.getters['game/getPaused'])
+const isRunning = computed<boolean>(() => store.getters['game/isRunning'])
+const camera = computed<Point>(() => store.getters['camera/getPosition'])
+const displayObjects = computed<DisplayObject[]>(() => store.getters['fog/getDisplayObjects'])
+const layers = computed(() => [
+  { name: 'objects', modifier: 'game-field__layer--objects', objects: displayObjects.value.filter((o) => !isPassable(o)) },
+  { name: 'bridges', modifier: 'game-field__layer--bridges', objects: displayObjects.value.filter(isPassable) },
+])
+const units = computed<Unit[]>(() => store.getters['world/getUnits'])
+const isUnitVisible = computed<(unit: Unit) => boolean>(() => store.getters['fog/isUnitVisible'])
+const visibleUnits = computed<Unit[]>(() => units.value.filter((u) => isUnitVisible.value(u)))
+const selectedIds = computed<number[]>(() => store.getters['selection/getSelectedIds'])
+const selectedUnitIds = computed<number[]>(() => store.getters['selection/getSelectedUnits'].map((u: Unit) => u.id))
+const minedIds = computed<Set<number>>(() => new Set(
+  store.getters['events/getActive'].flatMap((e: GameEvent) => e.type === 'mining' && e.targetId !== null ? [e.targetId] : [])))
+const isHighlighted = (id: number) => selectedIds.value.includes(id) || minedIds.value.has(id)
+const buildingType = computed<string | null>(() => store.getters['construction/getTypeId'])
+const buildingPlacement = computed<BuildingPlacement | null>(() => store.getters['construction/getPlacement'])
+
+const worldStyle = computed(() => ({
+  transform: `translate(${-camera.value.x}px, ${-camera.value.y}px)`,
+}))
+
+const isTargetVisible = (target: StaticObject | Unit): boolean => target.type in UNIT_TYPES
+  ? isUnitVisible.value(target as Unit)
+  : store.getters['fog/isObjectVisible'](target)
+
+const attacks = computed(() => visibleUnits.value.flatMap((unit) => {
+  const target = unit.isAttacking ? store.getters['world/getById'](unit.targetId) : null
+  const targetVisible = target && isTargetVisible(target)
+  if (!targetVisible) {
+    return []
+  }
+  const to = worldToScreen(target.position)
+  return [{ id: unit.id, lineStyle: lineStyle(worldToScreen(unit.position), to), markStyle: pointStyle(to) }]
+}))
+
+const selectionBoxStyle = computed(() =>
+  Object.fromEntries(Object.entries(selectionBox.value ?? {}).map(([key, value]) => [key, value + 'px'])))
+
+const resizeObserver = new ResizeObserver(([entry]) => {
+  store.dispatch('construction/setViewport', { width: entry.contentRect.width, height: entry.contentRect.height })
+})
+
+const viewRect = () => screenView.value!.getBoundingClientRect()
+
+const toWorld = (e: MouseEvent): Point => {
+  const rect = viewRect()
+  return viewToWorld(clientToView(e, rect), rect, camera.value)
+}
+
+const setEdgeScroll = (x: number, y: number) => store.dispatch('camera/setEdgeScroll', { x, y })
+const edgeDirection = (position: number, size: number) =>
+  position < CAMERA.edgePx ? -1 : position > size - CAMERA.edgePx ? 1 : 0
+
+const updateEdgeScroll = () => {
+  const view = screenView.value
+  if (!view || dragging || !mouseInside) {
+    setEdgeScroll(0, 0)
+    return
+  }
+  setEdgeScroll(edgeDirection(mouse.x, view.clientWidth), edgeDirection(mouse.y, view.clientHeight))
+}
+
+const getSelectionBox = (start: Point): ScreenBox => ({
+  left: Math.min(start.x, mouse.x),
+  top: Math.min(start.y, mouse.y),
+  width: Math.abs(mouse.x - start.x),
+  height: Math.abs(mouse.y - start.y),
+})
+
+const isBigEnough = (box: ScreenBox) => box.width > MIN_SELECTION_PX || box.height > MIN_SELECTION_PX
+
+const updateSelectionBox = () => {
+  if (!selectStart) {
+    return
+  }
+  const box = getSelectionBox(selectStart)
+  selectionBox.value = isBigEnough(box) ? box : null
+}
+
+const saveMouse = (e: MouseEvent) => {
+  Object.assign(mouse, clientToView(e, viewRect()))
+  mouseInside = true
+  if (buildingType.value) {
+    store.dispatch('construction/setCursor', mouse)
+  }
+  updateEdgeScroll()
+  updateSelectionBox()
+}
+
+const resetMouse = () => {
+  mouseInside = false
+  store.dispatch('construction/setCursor', null)
+  setEdgeScroll(0, 0)
+}
+
+const clickedObjectId = (e: MouseEvent): number | null => {
+  const element = (e.target as Element | null)?.closest<HTMLElement>('[data-object-id]')
+  return element ? Number(element.dataset.objectId) : null
+}
+
+const moveSelected = (e: MouseEvent) => store.dispatch('events/orderByClick', {
+  actorIds: selectedUnitIds.value,
+  point: toWorld(e),
+  append: e.shiftKey,
+  objectId: clickedObjectId(e),
+})
+
+const startFollow = (e: MouseEvent) => {
+  if (buildingType.value) {
+    following = false
+    store.dispatch('construction/cancel')
+    return
+  }
+  moveSelected(e)
+  following = true
+  lastFollowTime = performance.now()
+}
+
+const follow = (e: MouseEvent, force = false) => {
+  if (buildingType.value) {
+    following = false
+  }
+  const now = performance.now()
+  if (!following || (!force && now - lastFollowTime < FOLLOW_INTERVAL_MS)) {
+    return
+  }
+  lastFollowTime = now
+  store.dispatch('events/retargetMove', { actorIds: selectedUnitIds.value, point: toWorld(e) })
+}
+
+const placeBuilding = (e: MouseEvent) => {
+  if (!buildingType.value) {
+    return
+  }
+  e.stopImmediatePropagation()
+  e.preventDefault()
+  selectStart = null
+  selectionBox.value = null
+  saveMouse(e)
+  store.dispatch('construction/place')
+}
+
+const select = (id: number | null) => store.dispatch('selection/select', id)
+
+const selectObject = (object: DisplayObject) => {
+  if (!object.fogged) {
+    select(object.id)
+  }
+}
+
+const selectUnit = (id: number, additive: boolean) => (additive ? store.dispatch('selection/toggleSelect', id) : select(id))
+
+const startSelect = (e: MouseEvent) => {
+  if (!isRunning.value) {
+    return
+  }
+  saveMouse(e)
+  selectStart = { x: mouse.x, y: mouse.y }
+  selectAdditive = e.shiftKey
+}
+
+const finishSelect = () => {
+  if (!selectStart || !screenView.value) {
+    return
+  }
+  const box = getSelectionBox(selectStart)
+  selectStart = null
+  selectionBox.value = null
+  if (isBigEnough(box)) {
+    const ids = unitIdsInsideBox(visibleUnits.value, box, camera.value, {
+      width: screenView.value.clientWidth,
+      height: screenView.value.clientHeight,
+    })
+    store.dispatch(selectAdditive ? 'selection/addToSelection' : 'selection/selectMany', ids)
+  } else if (!selectAdditive) {
+    select(null)
+  }
+}
+
+const startDrag = (e: MouseEvent) => {
+  dragging = true
+  dragLast = { x: e.clientX, y: e.clientY }
+  updateEdgeScroll()
+}
+
+const onWindowMouseMove = (e: MouseEvent) => {
+  follow(e)
+  if (dragging) {
+    store.dispatch('camera/moveBy', { x: dragLast.x - e.clientX, y: dragLast.y - e.clientY })
+    dragLast = { x: e.clientX, y: e.clientY }
+  }
+}
+
+const onWindowMouseUp = (e: MouseEvent) => {
+  if (e.button === 0) {
+    finishSelect()
+  }
+  if (e.button === 1) {
+    dragging = false
+  }
+  if (e.button === 2 && following) {
+    follow(e, true)
+    following = false
+  }
+}
+
+const onKeyDown = (e: KeyboardEvent) => {
+  if (e.code === 'Escape' && buildingType.value) {
+    e.preventDefault()
+    store.dispatch('construction/cancel')
+  }
+}
+
+onMounted(() => {
+  resizeObserver.observe(screenView.value!)
+  store.dispatch('engine/start')
+})
+
+onUnmounted(() => {
+  resizeObserver.disconnect()
+  store.dispatch('construction/cancel')
+  store.dispatch('engine/stop')
+  setEdgeScroll(0, 0)
+})
+
+useWindowEvent('mousemove', onWindowMouseMove)
+useWindowEvent('mouseup', onWindowMouseUp)
+useWindowEvent('keydown', onKeyDown)
+</script>
+
+<style scoped lang="scss">
+@use '@/assets/styles/mixins' as *;
+
+.game-field {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: $field-background;
+  user-select: none;
+
+  &__world {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 0;
+    height: 0;
+    will-change: transform;
+  }
+
+  &__layer {
+    position: absolute;
+
+    &--objects {
+      z-index: $z-objects;
+    }
+
+    &--bridges {
+      z-index: $z-bridges;
+    }
+  }
+
+  &__attack-line {
+    z-index: $z-orders;
+    transform-origin: left center;
+    pointer-events: none;
+    animation: attack-pulse 1s ease-in-out infinite var(--play-state, running);
+
+    @include line(solid, rgba($danger-color, 0.85));
+  }
+
+  &__attack-mark {
+    z-index: $z-orders;
+
+    @include target-mark(rgba($danger-color, 0.9));
+  }
+
+  &__selection-box {
+    position: absolute;
+    border: 1px solid $selected-color;
+    background: rgba($selected-color, 0.15);
+    pointer-events: none;
+  }
+
+  &--paused {
+    --play-state: paused;
+  }
+}
+
+.destroy-leave-active {
+  animation: destroy 0.4s ease-in forwards var(--play-state, running);
+  transform-origin: bottom center;
+  pointer-events: none;
+}
+
+@keyframes destroy {
+  30% {
+    transform: scale(1.15);
+    filter: brightness(2);
+  }
+  100% {
+    transform: scale(0, 0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes attack-pulse {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
+}
+</style>

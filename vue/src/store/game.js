@@ -1,0 +1,93 @@
+import { SCENARIOS, findScenarioById } from '@/game/scenarios'
+import { DEFAULT_GOAL, DEFAULT_MODE, GAME_MODES, RESOURCE_NAMES, getAliveGroupsByMode, getEconomyWinner } from '@/game/modes'
+
+export default {
+  namespaced: true,
+  state: () => ({
+    started: false,
+    paused: false,
+    scenarioId: SCENARIOS[0].id,
+    mode: DEFAULT_MODE,
+    economyGoal: { ...DEFAULT_GOAL },
+  }),
+  getters: {
+    getStarted: (state) => state.started,
+    isRunning: (state, getters) => state.started && !getters.isGameOver,
+    getPaused: (state) => state.paused,
+    getScenarioId: (state) => state.scenarioId,
+    getMode: (state) => state.mode,
+    getEconomyGoal: (state) => state.economyGoal,
+    getAliveGroups: (state, getters, rootState, rootGetters) =>
+      getAliveGroupsByMode(state.mode, rootGetters['world/getUnits'], rootGetters['world/getObjects']),
+    getWinner: (state, getters, rootState) => {
+      if (state.mode === 'economy') {
+        return getEconomyWinner(state.economyGoal, rootState.world.resources)
+      }
+      const alive = getters.getAliveGroups
+      return alive.length === 1 ? alive[0] : null
+    },
+    isGameOver: (state, getters) => state.started &&
+      (state.mode === 'economy' ? getters.getWinner !== null : getters.getAliveGroups.length <= 1),
+  },
+  mutations: {
+    SET_PAUSED: (state, paused) => {
+      state.paused = paused
+    },
+    SET_MODE: (state, mode) => {
+      state.mode = mode
+    },
+    SET_GOAL: (state, goal) => {
+      state.economyGoal = goal
+    },
+    START_SCENARIO: (state, scenario) => {
+      state.paused = false
+      state.started = true
+      state.scenarioId = scenario.id
+    },
+    OPEN_MENU: (state) => {
+      state.started = false
+      state.paused = false
+    },
+    RESTORE: (state, saved) => Object.assign(state, saved),
+  },
+  actions: {
+    togglePause: ({ state, commit, dispatch }) => {
+      commit('SET_PAUSED', !state.paused)
+      if (state.paused) {
+        dispatch('construction/cancel', null, { root: true })
+      }
+    },
+    setMode: ({ commit }, mode) => {
+      if (GAME_MODES.some((m) => m.id === mode)) {
+        commit('SET_MODE', mode)
+      }
+    },
+    setEconomyGoal: ({ commit }, { resource, amount }) => {
+      const count = Math.floor(Number(amount))
+      if (resource in RESOURCE_NAMES && count >= 1 && count <= 9999) {
+        commit('SET_GOAL', { resource, amount: count })
+      }
+    },
+    loadScenario: ({ commit, dispatch }, id) => {
+      const scenario = findScenarioById(id)
+      if (!scenario) {
+        return
+      }
+      dispatch('world/load', scenario, { root: true })
+      dispatch('camera/centerOn', { x: 0, y: 0 }, { root: true })
+      dispatch('nations/load', scenario, { root: true })
+      dispatch('stats/reset', null, { root: true })
+      dispatch('selection/clear', null, { root: true })
+      dispatch('events/clear', null, { root: true })
+      dispatch('construction/cancel', null, { root: true })
+      commit('START_SCENARIO', scenario)
+      dispatch('fog/reset', null, { root: true })
+    },
+    openMenu: ({ commit, dispatch }) => {
+      commit('OPEN_MENU')
+      dispatch('selection/clear', null, { root: true })
+      dispatch('events/clear', null, { root: true })
+      dispatch('construction/cancel', null, { root: true })
+    },
+  },
+}
