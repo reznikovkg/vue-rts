@@ -448,7 +448,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 
 <style lang="scss" src="@/assets/hud.scss"></style>
 <style scoped lang="scss">
-@use '../../assets/styles/variables' as palette;
+@use '@/assets/styles/variables' as ui;
 
 .rts {
   --tray: clamp(143px, 17dvh, 174px);
@@ -461,13 +461,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
   }
 
   &__ghost {
-    fill: palette.$color-ghost-invalid-fill;
-    stroke: palette.$color-ghost-invalid;
+    fill: ui.$color-ghost-invalid-fill;
+    stroke: ui.$color-ghost-invalid;
     stroke-width: 2;
 
     &--valid {
-      fill: palette.$color-ghost-valid-fill;
-      stroke: palette.$color-ghost-valid;
+      fill: ui.$color-ghost-valid-fill;
+      stroke: ui.$color-ghost-valid;
     }
   }
 
@@ -485,6 +485,22 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
     transform: translateX(-50%);
     padding: 6px 10px;
     font-size: 16px;
+
+    @media (max-width: 950px) {
+      left: 57%;
+      padding: 5px 6px;
+      font-size: 14px;
+    }
+
+    @include ui.compact {
+      left: 52%;
+      font-size: 13px;
+    }
+
+    @media (max-width: 560px) {
+      top: 56px;
+      left: 50%;
+    }
   }
 
   &__controls {
@@ -501,12 +517,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
     left: 50%;
     transform: translateX(-50%);
     padding: 10px 24px;
-    font: bold 20px var(--title);
-    color: var(--gold);
+    font: bold 20px ui.$title-font;
+    color: ui.$gold;
     pointer-events: none;
   }
 
-  & &__finished {
+  &__finished {
     width: min(840px, 94vw);
   }
 
@@ -521,39 +537,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
     justify-content: center;
     gap: 12px;
   }
-}
 
-@media (max-width: 950px) {
-  .rts .rts__stock {
-    left: 57%;
-    padding: 5px 6px;
-    font-size: 14px;
-  }
-}
-
-@media (max-width: 760px), (max-height: 550px) {
-  .rts {
+  @include ui.compact {
     --tray: clamp(130px, 22dvh, 165px);
-  }
 
-  .rts:has(.tray--trading) {
-    --tray: 226px;
-  }
+    &:has(.tray--trading) {
+      --tray: 226px;
+    }
 
-  .rts:has(.tray--recruiting) {
-    --tray: 148px;
-  }
-
-  .rts .rts__stock {
-    left: 52%;
-    font-size: 13px;
-  }
-}
-
-@media (max-width: 560px) {
-  .rts .rts__stock {
-    top: 56px;
-    left: 50%;
+    &:has(.tray--recruiting) {
+      --tray: 148px;
+    }
   }
 }
 </style>

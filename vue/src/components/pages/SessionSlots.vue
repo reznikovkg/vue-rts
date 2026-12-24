@@ -78,18 +78,16 @@ onUnmounted(() => window.removeEventListener('storage', refresh))
 </script>
 
 <style scoped lang="scss">
+@use '@/assets/styles/variables' as ui;
+
 .session-slots {
-  display: flex;
+  @include ui.row(0.6rem);
   flex-wrap: wrap;
-  align-items: center;
-  gap: .6rem;
   margin: 1rem 0;
 
   &__label {
-    display: flex;
+    @include ui.row(0.5rem);
     flex-wrap: wrap;
-    gap: .5rem;
-    align-items: center;
   }
 
   &__select {

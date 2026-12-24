@@ -51,13 +51,14 @@ const declareRivalry = (group: number) => store.dispatch('game/declareRivalry', 
 </script>
 
 <style scoped lang="scss">
-.diplomacy-panel__label, .diplomacy-panel__nation {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
+@use '@/assets/styles/variables' as ui;
 
 .diplomacy-panel {
+  &__label,
+  &__nation {
+    @include ui.row(10px);
+  }
+
   &__select {
     flex: 1;
   }
@@ -69,7 +70,7 @@ const declareRivalry = (group: number) => store.dispatch('game/declareRivalry', 
 
   &__nation {
     padding: 8px 0;
-    border-top: 1px solid var(--rule);
+    border-top: ui.$rule;
     flex-wrap: wrap;
 
     div {
@@ -92,11 +93,11 @@ const declareRivalry = (group: number) => store.dispatch('game/declareRivalry', 
 
   &__text {
     margin-top: 8px;
-    color: var(--muted);
-  }
-}
+    color: ui.$muted;
 
-[role="status"] {
-  color: var(--gold);
+    &[role="status"] {
+      color: ui.$gold;
+    }
+  }
 }
 </style>

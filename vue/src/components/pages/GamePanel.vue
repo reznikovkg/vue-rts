@@ -207,346 +207,332 @@ const exchange = (trade: Exchange) => store.dispatch('game/exchange', trade)
 </script>
 
 <style scoped lang="scss">
-@use '../../assets/styles/variables' as palette;
+@use '@/assets/styles/variables' as ui;
 
 .tray {
+  @include ui.row(14px);
   container-type: inline-size;
   position: absolute;
   bottom: var(--gutter);
   left: var(--edge);
   right: calc(var(--build-size) + 2 * var(--gutter));
   height: var(--tray);
-  display: flex;
-  align-items: center;
-  justify-content: space-evenly;
   padding: 14px 21px;
-  gap: 14px;
+  justify-content: space-evenly;
 
-  .tray__dismiss {
+  &__dismiss {
     position: absolute;
     top: 6px;
     right: 6px;
-  }
 
-  .tray__dismiss svg {
-    width: 16px;
-    height: 16px;
+    svg {
+      @include ui.square(16px);
+    }
   }
 
   &__identity {
-    display: flex;
-    align-items: center;
-    gap: 14px;
+    @include ui.row(14px);
 
     h2 {
       font-size: clamp(18px, 1.55vw, 25px);
     }
 
-    span {
-      white-space: nowrap;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 13px;
+    &--overview h2 {
+      margin: 2px 0 5px;
+      font-size: 26px;
     }
 
-    span svg {
-      color: var(--gold);
-      width: 17px;
+    span {
+      @include ui.row(6px);
+      white-space: nowrap;
+      font-size: 13px;
+
+      svg {
+        width: 17px;
+        color: ui.$gold;
+      }
     }
 
     .crest {
-      height: 84px;
       width: 72px;
-    }
-
-    .tray__portrait {
-      height: 92px;
-      width: 92px;
+      height: 84px;
     }
 
     small {
       white-space: nowrap;
     }
   }
-}
 
-.tray__identity--overview h2 {
-  margin: 2px 0 5px;
-  font-size: 26px;
-}
+  &__portrait {
+    @include ui.square(92px);
+  }
 
-.tray {
   &__section {
     display: flex;
     flex-direction: column;
     gap: 8px;
 
+    &:not(:first-child) {
+      border-left: ui.$rule;
+      padding-left: clamp(12px, 2vw, 40px);
+    }
+
     h3 {
       font-size: 16px;
+
+      span {
+        font: bold 13px 'Trebuchet MS', sans-serif;
+        color: ui.$muted;
+        margin-left: 4px;
+      }
     }
 
-    h3 span {
-      font: bold 13px 'Trebuchet MS', sans-serif;
-      color: var(--muted);
-      margin-left: 4px;
+    &--stats {
+      dl {
+        display: grid;
+        grid-template-columns: auto auto;
+        column-gap: 16px;
+        font-size: 13px;
+        color: ui.$muted;
+      }
+
+      dd {
+        color: ui.$ivory;
+        text-align: right;
+      }
     }
 
-    .tray__row {
-      display: flex;
-      gap: 6px;
+    &--inspection {
+      flex-direction: row;
       align-items: center;
+      white-space: nowrap;
+
+      .crest {
+        width: 39px;
+        height: 46px;
+      }
     }
   }
-}
 
-.tray__section:not(:first-child) {
-  border-left: 1px solid var(--rule);
-  padding-left: clamp(12px, 2vw, 40px);
-}
-
-.tray .tray__card {
-  width: clamp(46px, 4.5vw, 72px);
-  aspect-ratio: 1;
-
-  b {
-    position: absolute;
-    bottom: 1px;
-    right: 1px;
-    background: #111821d9;
-    padding: 0 5px;
-    border-radius: 2px;
+  &__row {
+    @include ui.row(6px);
   }
-}
 
-.tray .tray__recruit {
-  width: clamp(100px, 9.5vw, 140px);
-  height: 92px;
-
-  small {
+  &__cargo {
     font-size: 11px;
   }
-}
 
-.tray {
-  &__section--stats {
-    dl {
-      display: grid;
-      grid-template-columns: auto auto;
-      column-gap: 16px;
-      font-size: 13px;
-      color: var(--muted);
+  &__relation {
+    &--ally {
+      color: ui.$color-ally;
     }
 
-    dd {
-      color: var(--ivory);
-      text-align: right;
+    &--enemy {
+      color: ui.$color-enemy;
+    }
+  }
+
+  .tray__section--orders {
+    button {
+      padding: 10px;
+      color: ui.$gold;
+
+      @media (max-width: ui.$panel-wide) {
+        padding: 7px;
+      }
     }
 
-    .tray__cargo {
+    .tray__order--danger {
+      color: #e3927c;
+      border-color: #8d5b50;
+    }
+  }
+
+  &__card {
+    width: clamp(46px, 4.5vw, 72px);
+    aspect-ratio: 1;
+
+    b {
+      position: absolute;
+      bottom: 1px;
+      right: 1px;
+      background: #111821d9;
+      padding: 0 5px;
+      border-radius: 2px;
+    }
+  }
+
+  &__recruit {
+    width: clamp(100px, 9.5vw, 140px);
+    height: 92px;
+
+    small {
       font-size: 11px;
     }
   }
-}
 
-.tray .tray__section--inspection {
-  flex-direction: row;
-  align-items: center;
-  white-space: nowrap;
-
-  .crest {
-    width: 39px;
-    height: 46px;
-  }
-
-  .tray__relation--ally {
-    color: palette.$color-ally;
-  }
-
-  .tray__relation--enemy {
-    color: palette.$color-enemy;
-  }
-}
-
-.tray .tray__section--orders {
-  button {
-    padding: 10px;
-    color: var(--gold);
-  }
-
-  .tray__order--danger {
-    color: #e3927c;
-    border-color: #8d5b50;
-  }
-}
-
-@container (max-width: 720px) {
-  .tray--trading .tray__identity .tray__portrait {
-    display: none;
-  }
-
-  .tray .tray__inventory {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    font-size: 12px;
-
-    :deep(li:nth-child(odd)) {
-      border-left: none;
-    }
-  }
-}
-
-@media (max-width: 1200px) {
-  .tray {
-    padding: 9px 16px;
-    gap: 10px;
-  }
-
-  .tray__identity {
-    gap: 6px;
-  }
-
-  .tray__identity .tray__portrait, .tray__identity .crest {
-    width: 54px;
-    height: 65px;
-  }
-
-  .tray__section:not(:first-child) {
-    padding-left: 12px;
-  }
-
-  .tray__section .tray__row {
-    gap: 4px;
-  }
-
-  .tray .tray__section--orders button {
-    padding: 7px;
-  }
-}
-
-@media (max-width: 1050px), (max-height: 550px) {
-  .tray {
-    left: var(--gutter);
-  }
-
-  .tray__identity.tray__identity--overview .crest {
-    display: none;
-  }
-}
-
-@media (min-width: 761px) and (max-width: 835px) {
-  .tray .tray__identity .tray__portrait {
-    display: none;
-  }
-
-  .tray .tray__card {
-    width: 43px;
-  }
-
-  .tray .tray__identity h2 {
-    font-size: 15px;
-  }
-}
-
-@media (max-width: 760px), (max-height: 550px) {
-  .tray {
-    right: var(--gutter);
-    padding: 12px;
-    flex-wrap: wrap;
-    align-content: safe center;
-    overflow: auto;
-    gap: 10px;
-  }
-
-  .tray--trading, .tray--recruiting {
-    height: auto;
-    max-height: calc(100dvh - 106px);
-    align-content: flex-start;
-
-    .tray__identity {
-      gap: 6px;
-      justify-content: center;
-    }
-
-    .tray__identity > div {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-    }
-
-    .tray__identity h2 {
-      order: -1;
-    }
-
-    .tray__portrait, .tray__identity small, h3 {
+  @container (max-width: 720px) {
+    &--trading .tray__portrait {
       display: none;
     }
 
-    .health {
-      margin: 0;
-      width: 96px;
+    &__inventory {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      font-size: 12px;
+
+      :deep(li:nth-child(odd)) {
+        border-left: none;
+      }
     }
   }
 
-  .tray__identity--overview {
-    display: none;
+  @media (max-width: ui.$panel-wide) {
+    padding: 9px 16px;
+    gap: 10px;
+
+    &__identity {
+      gap: 6px;
+    }
+
+    &__portrait,
+    &__identity .crest {
+      width: 54px;
+      height: 65px;
+    }
+
+    &__section:not(:first-child) {
+      padding-left: 12px;
+    }
+
+    &__row {
+      gap: 4px;
+    }
   }
 
-  .tray__section {
-    gap: 4px;
+  @include ui.collapsed-minimap {
+    left: var(--gutter);
+
+    &__identity--overview .crest {
+      display: none;
+    }
   }
 
-  .tray__section:not(:first-child) {
-    padding-left: 0;
-    border: 0;
+  @media (min-width: ui.$compact-width + 1px) and (max-width: ui.$panel-narrow) {
+    &__portrait {
+      display: none;
+    }
+
+    &__card {
+      width: 43px;
+    }
+
+    .tray__identity h2 {
+      font-size: 15px;
+    }
   }
 
-  .tray .tray__card {
-    width: clamp(35px, 9.7vw, 52px);
+  @include ui.compact {
+    right: var(--gutter);
+    padding: 12px;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-content: safe center;
+    overflow: auto;
+
+    &--trading,
+    &--recruiting {
+      height: auto;
+      max-height: calc(100dvh - 106px);
+      align-content: flex-start;
+
+      .tray__identity {
+        gap: 6px;
+        justify-content: center;
+
+        > div {
+          @include ui.row(6px);
+          flex-wrap: wrap;
+          justify-content: center;
+        }
+
+        h2 {
+          order: -1;
+        }
+      }
+
+      .tray__portrait,
+      .tray__identity small,
+      h3 {
+        display: none;
+      }
+
+      .health {
+        margin: 0;
+        width: 96px;
+      }
+    }
+
+    &__identity {
+      &--overview {
+        display: none;
+      }
+
+      h2 {
+        font-size: 16px;
+      }
+    }
+
+    &__portrait {
+      width: 48px;
+      height: 50px;
+      flex: none;
+    }
+
+    &__section {
+      gap: 4px;
+
+      &:not(:first-child) {
+        padding-left: 0;
+        border: 0;
+      }
+
+      &--orders {
+        align-items: center;
+        flex-direction: row;
+      }
+
+      &--stats {
+        gap: 3px;
+
+        dl {
+          font-size: 12px;
+        }
+      }
+    }
+
+    &__cargo {
+      font-size: 9px;
+    }
+
+    &__card {
+      width: clamp(35px, 9.7vw, 52px);
+    }
+
+    &__recruit {
+      width: min(28vw, 108px);
+      height: 76px;
+    }
   }
 
-  .tray .tray__recruit {
-    width: min(28vw, 108px);
-    height: 76px;
-  }
+  @media (max-width: 370px), (max-height: 680px) and (max-width: ui.$compact-width) {
+    &__portrait {
+      display: none;
+    }
 
-  .tray .tray__section--orders {
-    align-items: center;
-    flex-direction: row;
-  }
-
-  .tray__section--stats {
-    gap: 3px;
-  }
-
-  .tray__section--stats .tray__cargo {
-    font-size: 9px;
-  }
-
-  .tray__section--stats dl {
-    font-size: 12px;
-  }
-
-  .tray__identity .tray__portrait {
-    width: 48px;
-    height: 50px;
-    flex: none;
-  }
-
-  .tray__identity h2 {
-    font-size: 16px;
-  }
-}
-
-@media (max-width: 370px), (max-height: 680px) and (max-width: 760px) {
-  .tray__identity .tray__portrait {
-    display: none;
-  }
-
-  .tray .tray__section--orders h3 {
-    font-size: 13px;
+    &__section--orders h3 {
+      font-size: 13px;
+    }
   }
 }
 </style>

@@ -76,121 +76,117 @@ const exchange = () => {
 </script>
 
 <style scoped lang="scss">
-.market, .market__resource, .market__trade {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+@use '@/assets/styles/variables' as ui;
 
 .market {
-  font-size: 13px;
+  @include ui.row(8px);
   max-width: 100%;
+  font-size: 13px;
+
+  select,
+  input,
+  output {
+    width: 100%;
+    min-width: 0;
+  }
+
+  select,
+  output {
+    display: block;
+    padding: 4px;
+  }
+
+  output {
+    color: ui.$gold;
+    font-weight: bold;
+    font-size: 16px;
+  }
 
   &__resource {
+    @include ui.row(3px);
     margin: 3px 0;
-    gap: 3px;
+
+    svg {
+      flex: none;
+      filter: brightness(1.3);
+    }
   }
-}
 
-.market__resource svg {
-  flex: none;
-  filter: brightness(1.3);
-}
+  &__trade {
+    @include ui.row(8px);
 
-.market select, .market input, output {
-  width: 100%;
-  padding: 4px;
-  min-width: 0;
-  display: block;
-}
+    > div {
+      width: clamp(110px, 10vw, 150px);
 
-.market input {
-  background: #16212a;
-  cursor: text;
-}
+      &:nth-child(2) {
+        order: 2;
+      }
+    }
+  }
 
-output {
-  color: var(--gold);
-  font-weight: bold;
-  font-size: 16px;
-}
+  &__swap {
+    order: 1;
+    padding: 4px;
+    font-size: 18px;
+  }
 
-.market__trade > div {
-  width: clamp(110px, 10vw, 150px);
-}
-
-.market__trade .market__swap {
-  order: 1;
-  padding: 4px;
-  font-size: 18px;
-}
-
-.market__trade div:nth-child(2) {
-  order: 2;
-}
-
-.market {
   &__result {
     width: 162px;
     text-align: center;
     font-size: 12px;
-    color: var(--muted);
+    color: ui.$muted;
+  }
 
-    button {
-      margin: 7px 0;
-      width: 100%;
-      font-size: 14px;
+  &__submit {
+    margin: 7px 0;
+    width: 100%;
+    font-size: 14px;
+  }
+
+  @media (max-width: ui.$panel-wide) {
+    &__result {
+      width: 130px;
+    }
+
+    &__resource svg {
+      display: none;
     }
   }
-}
 
-@media (max-width: 1200px) {
-  .market__result {
-    width: 130px;
-  }
-
-  .market__resource svg {
-    display: none;
-  }
-}
-
-@media (max-width: 835px) {
-  .market__result {
-    width: 110px;
-  }
-
-  .market {
+  @media (max-width: ui.$panel-narrow) {
     font-size: 12px;
+
+    &__result {
+      width: 110px;
+    }
+
+    &__trade > div {
+      width: 95px;
+    }
   }
 
-  .market__trade > div {
-    width: 95px;
-  }
-}
-
-@media (max-width: 760px), (max-height: 550px) {
-  .market {
+  @include ui.compact {
     flex-wrap: wrap;
     justify-content: center;
-  }
 
-  .market__result {
-    width: 100%;
-  }
+    &__result {
+      width: 100%;
 
-  .market__result p {
-    display: inline-block;
-    margin-right: 7px;
-  }
+      p {
+        display: inline-block;
+        margin-right: 7px;
+      }
 
-  .market__result button {
-    margin: 0;
-    max-width: 110px;
-  }
+      [role="status"]:not(:empty) {
+        display: block;
+        margin-top: 4px;
+      }
+    }
 
-  .market__result [role="status"]:not(:empty) {
-    display: block;
-    margin-top: 4px;
+    &__submit {
+      margin: 0;
+      max-width: 110px;
+    }
   }
 }
 </style>

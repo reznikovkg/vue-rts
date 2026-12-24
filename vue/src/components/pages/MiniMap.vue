@@ -79,9 +79,10 @@ const drag = (event: PointerEvent) => {
 </script>
 
 <style scoped lang="scss">
-@use '../../assets/styles/variables' as palette;
+@use '@/assets/styles/variables' as ui;
 
-.mini-map, .mini-map-toggle {
+.mini-map,
+.mini-map-toggle {
   position: absolute;
   bottom: var(--gutter);
   left: var(--gutter);
@@ -89,29 +90,31 @@ const drag = (event: PointerEvent) => {
 
 .mini-map-toggle {
   display: none;
+
+  @include ui.collapsed-minimap {
+    display: flex;
+    bottom: var(--tray-top);
+  }
 }
 
 .mini-map {
-  width: var(--dock);
-  height: var(--dock);
-  padding: 8px 11px 11px;
+  @include ui.square(var(--dock));
   display: grid;
   grid-template-rows: auto 1fr;
   gap: 6px;
+  padding: 8px 11px 11px;
 
   header {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    color: var(--gold);
+    @include ui.row(7px);
+    color: ui.$gold;
   }
 
   h2 {
+    flex: 1;
     font-size: 16px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    flex: 1;
   }
 
   .hud-icon {
@@ -119,37 +122,19 @@ const drag = (event: PointerEvent) => {
   }
 
   &__overview {
-    width: 100%;
-    height: 100%;
+    @include ui.square(100%);
     min-height: 0;
     touch-action: none;
     cursor: crosshair;
     border: 1px solid #857655;
     background-color: #52724e;
-    background-image: linear-gradient(90deg, #d6dea015 1px, transparent 1px), linear-gradient(#d6dea015 1px, transparent 1px);
+    background-image:
+      linear-gradient(90deg, #d6dea015 1px, transparent 1px),
+      linear-gradient(#d6dea015 1px, transparent 1px);
     background-size: 12.5% 12.5%;
     box-shadow: inset 0 0 18px #131c19b8;
   }
-}
 
-@media (max-width: 1050px), (max-height: 550px) {
-  .mini-map-toggle {
-    display: flex;
-    bottom: var(--tray-top);
-  }
-
-  .mini-map {
-    display: none;
-    bottom: calc(var(--tray-top) + 45px);
-    max-height: calc(100% - var(--tray-top) - 48px);
-
-    &--expanded {
-      display: grid;
-    }
-  }
-}
-
-.mini-map {
   &__water {
     fill: #579daf;
   }
@@ -159,12 +144,12 @@ const drag = (event: PointerEvent) => {
   }
 
   &__fog-unknown {
-    fill: palette.$color-fog-unknown;
+    fill: ui.$color-fog-unknown;
   }
 
   &__fog-explored {
-    fill: palette.$color-fog-explored;
-    opacity: .58;
+    fill: ui.$color-fog-explored;
+    opacity: ui.$fog-opacity;
   }
 
   &__resource {
@@ -190,5 +175,14 @@ const drag = (event: PointerEvent) => {
     vector-effect: non-scaling-stroke;
   }
 
+  @include ui.collapsed-minimap {
+    display: none;
+    bottom: calc(var(--tray-top) + 45px);
+    max-height: calc(100% - var(--tray-top) - 48px);
+
+    &--expanded {
+      display: grid;
+    }
+  }
 }
 </style>

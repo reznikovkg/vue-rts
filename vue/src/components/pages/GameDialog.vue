@@ -21,6 +21,8 @@ onMounted(() => dialog.value?.showModal())
 </script>
 
 <style scoped lang="scss">
+@use '@/assets/styles/variables' as ui;
+
 .game-dialog {
   margin: auto;
   width: min(570px, 94vw);
@@ -42,7 +44,7 @@ onMounted(() => dialog.value?.showModal())
     justify-content: space-between;
     align-items: center;
     margin-bottom: 20px;
-    border-bottom: 1px solid var(--rule);
+    border-bottom: ui.$rule;
     padding-bottom: 14px;
 
     h2 {

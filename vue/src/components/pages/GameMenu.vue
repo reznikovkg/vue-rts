@@ -77,46 +77,44 @@ const help = {
 </script>
 
 <style scoped lang="scss">
-.game-menu__tabs, .game-menu__footer, .game-menu__label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+@use '@/assets/styles/variables' as ui;
 
 .game-menu {
+  &__tabs,
+  &__label,
+  &__footer {
+    @include ui.row(8px);
+  }
+
   &__tabs {
     flex-wrap: wrap;
+
+    button {
+      flex: 1;
+      padding-inline: 5px;
+    }
   }
-}
 
-.game-menu__tabs button {
-  flex: 1;
-  padding-inline: 5px;
-}
-
-.game-menu {
   &__section {
     display: grid;
     gap: 15px;
     margin-block: 22px;
   }
-}
 
-.game-menu__section .game-menu__label {
-  cursor: pointer;
-}
+  &__label {
+    cursor: pointer;
 
-select, input[type="range"] {
-  flex: 1;
-  min-width: 0;
-}
+    select,
+    input[type="range"] {
+      flex: 1;
+      min-width: 0;
+    }
 
-input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-}
+    input[type="checkbox"] {
+      @include ui.square(18px);
+    }
+  }
 
-.game-menu {
   &__help {
     display: grid;
     grid-template-columns: max-content auto;
@@ -125,7 +123,7 @@ input[type="checkbox"] {
 
   &__footer {
     justify-content: space-between;
-    border-top: 1px solid var(--rule);
+    border-top: ui.$rule;
     padding-top: 16px;
   }
 }

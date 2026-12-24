@@ -63,29 +63,56 @@
               @click="() => draft.sides.push({ stock: startingStock(), aggressive: true })">Добавить нацию</button>
           </fieldset>
         </aside>
-        <div class="editor__scroll"><div class="editor__grid" :class="{ 'editor__grid--drawing': terrainBrush }"
-                  :style="{ gridTemplateColumns: 'repeat(' + draft.size + ', 2.4rem)' }"
-                  @pointerdown="(event) => startFill(event)" @pointermove="(event) => moveFill(event)" @pointerup="(event) => finishFill(event)" @pointerleave="() => hoverCell = null"
-                  @focusout="() => hoverCell = null"
-                  @lostpointercapture="(event) => cancelFill(event)" @pointercancel="(event) => cancelFill(event)" @keydown.esc="() => selection = null">
-          <button v-for="(wet, cell) in draft.water" :key="cell" class="editor__cell"
-            :data-cell="cell"
-            @pointerenter="() => buildingBrush && (hoverCell = cell)" @focus="() => buildingBrush && (hoverCell = cell)"
-            :class="{ 'editor__cell--water': wet }" :style="{ color: occupantColor(cell) }"
-            :title="cellLabel(cell)" :aria-label="cellLabel(cell)" @click="(event) => (!terrainBrush || event.detail === 0) && paint(cell)">
-            {{ occupants[cell] ? signs[occupants[cell].kind] : wet ? '≈' : '' }}
-          </button>
-          <div v-if="buildingPreview" class="editor__preview editor__preview--building" :class="{ 'editor__preview--blocked': !buildingPreview.valid }"
-            :style="{ left: buildingPreview.x * 100 / draft.size + '%', top: buildingPreview.y * 100 / draft.size + '%',
-            width: buildingPreview.visibleSize * 100 / draft.size + '%', height: buildingPreview.visibleSize * 100 / draft.size + '%' }">
-            <span>{{ buildingPreview.valid ? '✓' : '×' }} {{ pieces[buildingPreview.p.kind] }} {{ span }}×{{ span }}</span>
+        <div class="editor__scroll">
+          <div
+            class="editor__grid"
+            :class="{ 'editor__grid--drawing': terrainBrush }"
+            :style="{ '--columns': draft.size }"
+            @pointerdown="(event) => startFill(event)"
+            @pointermove="(event) => moveFill(event)"
+            @pointerup="(event) => finishFill(event)"
+            @pointerleave="() => hoverCell = null"
+            @focusout="() => hoverCell = null"
+            @lostpointercapture="(event) => cancelFill(event)"
+            @pointercancel="(event) => cancelFill(event)"
+            @keydown.esc="() => selection = null"
+          >
+            <button
+              v-for="(wet, cell) in draft.water"
+              :key="cell"
+              class="editor__cell"
+              :data-cell="cell"
+              @pointerenter="() => buildingBrush && (hoverCell = cell)"
+              @focus="() => buildingBrush && (hoverCell = cell)"
+              :class="{ 'editor__cell--water': wet }"
+              :style="{ color: occupantColor(cell) }"
+              :title="cellLabel(cell)"
+              :aria-label="cellLabel(cell)"
+              @click="(event) => (!terrainBrush || event.detail === 0) && paint(cell)"
+            >
+              {{ occupants[cell] ? signs[occupants[cell].kind] : wet ? '≈' : '' }}
+            </button>
+            <div
+              v-if="buildingPreview"
+              class="editor__preview editor__preview--building"
+              :class="{ 'editor__preview--blocked': !buildingPreview.valid }"
+              :style="{
+                '--x': buildingPreview.x, '--y': buildingPreview.y,
+                '--width': buildingPreview.visibleSize, '--height': buildingPreview.visibleSize
+              }"
+            >
+              <span>{{ buildingPreview.valid ? '✓' : '×' }} {{ pieces[buildingPreview.p.kind] }} {{ span }}×{{ span }}</span>
+            </div>
+            <div
+              v-if="area"
+              class="editor__preview"
+              :class="{ 'editor__preview--wet': brush === 'water' }"
+              :style="{ '--x': area.x, '--y': area.y, '--width': area.width, '--height': area.height }"
+            >
+              <span>{{ area.width }}×{{ area.height }}</span>
+            </div>
           </div>
-          <div v-if="area" class="editor__preview" :class="{ 'editor__preview--wet': brush === 'water' }"
-            :style="{ left: area.x * 100 / draft.size + '%', top: area.y * 100 / draft.size + '%',
-            width: area.width * 100 / draft.size + '%', height: area.height * 100 / draft.size + '%' }">
-            <span>{{ area.width }}×{{ area.height }}</span>
-          </div>
-        </div></div>
+        </div>
       </div>
     </template>
     <p role="status" aria-live="polite">{{ message }}</p>
@@ -343,79 +370,84 @@ const launch = (item: Draft) => Promise.resolve()
 </script>
 
 <style scoped lang="scss">
-@use '../../assets/styles/variables' as palette;
+@use '@/assets/styles/variables' as ui;
+
+$cell-size: 2.4rem;
 
 .editor {
   color: #eef4ea;
   background: #243421;
   padding: 1.2rem;
-}
 
-header, .editor__bar {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  flex-wrap: wrap;
-  margin-bottom: 1rem;
-}
+  header,
+  &__bar {
+    @include ui.row(1rem);
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+  }
 
-header {
-  justify-content: space-between;
-}
+  header {
+    justify-content: space-between;
 
-header a {
-  color: #cde7bc;
-}
+    a {
+      color: #cde7bc;
+    }
+  }
 
-.editor {
   &__layout {
     display: grid;
     grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
     gap: 1rem;
+
+    @media (max-width: 700px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
-}
 
-aside, fieldset, .editor__scroll {
-  min-width: 0;
-}
+  aside,
+  fieldset,
+  &__scroll {
+    min-width: 0;
+  }
 
-fieldset {
-  border: 1px solid #72896c;
-  margin: 0 0 1rem;
-  padding: .8rem;
-}
+  fieldset {
+    border: 1px solid #72896c;
+    margin: 0 0 1rem;
+    padding: 0.8rem;
+  }
 
-aside label:has(select) {
-  flex-direction: column;
-  align-items: stretch;
-}
+  aside {
+    label {
+      @include ui.row(0.5rem);
+      justify-content: space-between;
+      margin: 0.4rem 0;
 
-aside select {
-  width: 100%;
-  min-width: 0;
-}
+      &:has(select) {
+        flex-direction: column;
+        align-items: stretch;
+      }
+    }
 
-aside label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .5rem;
-  margin: .4rem 0;
-}
+    select {
+      width: 100%;
+      min-width: 0;
+    }
+  }
 
-input[type=number] {
-  width: 5rem;
-}
+  input[type="number"] {
+    width: 5rem;
+  }
 
-button, select, summary {
-  cursor: pointer;
-}
+  button,
+  select,
+  summary {
+    cursor: pointer;
+  }
 
-details {
-  margin: .6rem 0;
-}
+  details {
+    margin: 0.6rem 0;
+  }
 
-.editor {
   &__scroll {
     overflow: auto;
     max-height: 72vh;
@@ -423,72 +455,69 @@ details {
   }
 
   &__grid {
+    --cell-share: calc(100% / var(--columns));
     position: relative;
     display: grid;
+    grid-template-columns: repeat(var(--columns), $cell-size);
     width: max-content;
     user-select: none;
-  }
-}
 
-.editor__grid--drawing .editor__cell {
-  cursor: crosshair;
-  touch-action: pinch-zoom;
-}
-
-.editor {
-  &__preview {
-    position: absolute;
-    pointer-events: none;
-    background: #98ce654d;
-    border: 2px solid palette.$color-selection;
+    &--drawing .editor__cell {
+      cursor: crosshair;
+      touch-action: pinch-zoom;
+    }
   }
 
-  &__preview--wet {
-    background: #48abf773;
-  }
-
-  &__preview--building {
-    border-color: #b6ef93;
-    background: #79ba6159;
-  }
-
-  &__preview--blocked {
-    border-color: #ff998f;
-    background: #d7443659;
-  }
-}
-
-.editor__preview span {
-  display: inline-block;
-  vertical-align: top;
-  background: #203326;
-  color: white;
-  padding: 0 .2rem;
-  font-size: .75rem;
-}
-
-.editor {
   &__cell {
-    height: 2.4rem;
+    height: $cell-size;
     border: 1px solid #78916c;
     background: #395633;
     font-weight: bold;
+
+    &--water {
+      background: #325f79;
+      border-color: #709bad;
+    }
+
+    &:hover,
+    &:focus-visible {
+      outline: 2px solid ui.$color-selection;
+      outline-offset: -2px;
+    }
   }
 
-  &__cell--water {
-    background: #325f79;
-    border-color: #709bad;
-  }
-}
+  &__preview {
+    position: absolute;
+    left: calc(var(--x) * var(--cell-share));
+    top: calc(var(--y) * var(--cell-share));
+    width: calc(var(--width) * var(--cell-share));
+    height: calc(var(--height) * var(--cell-share));
+    pointer-events: none;
+    background: #98ce654d;
+    border: 2px solid ui.$color-selection;
 
-.editor__cell:hover, .editor__cell:focus-visible {
-  outline: 2px solid palette.$color-selection;
-  outline-offset: -2px;
-}
+    &--wet {
+      background: #48abf773;
+    }
 
-@media (max-width: 700px) {
-  .editor__layout {
-    grid-template-columns: minmax(0, 1fr);
+    &--building {
+      border-color: #b6ef93;
+      background: #79ba6159;
+    }
+
+    &--blocked {
+      border-color: #ff998f;
+      background: #d7443659;
+    }
+
+    span {
+      display: inline-block;
+      vertical-align: top;
+      background: #203326;
+      color: white;
+      padding: 0 0.2rem;
+      font-size: 0.75rem;
+    }
   }
 }
 </style>
