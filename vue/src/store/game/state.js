@@ -1,37 +1,41 @@
-import { createCamera } from '../../game/camera.js';
-import { createSquareMap } from '../../game/map.js';
-import { createBattle } from '../../game/scenarios.js';
+import { focusOnGroup } from '../../game/camera.js';
+import { createSquareMap, DEFAULT_MAP_SIZE } from '../../game/map.js';
 import { DEFAULT_VICTORY } from '../../game/result.js';
+import { createBattle } from '../../game/scenarios.js';
 import { createStatistics } from '../../game/statistics.js';
 import { PHASES } from './constants.js';
 import { refreshVisibility } from './helpers.js';
 
-const MAP_SIZE = 120;
+const defaultMap = createSquareMap(DEFAULT_MAP_SIZE);
 
-const map = createSquareMap(MAP_SIZE);
+export const prepareBattle = (state, battle) => {
+  const { groups, entities } = battle;
+  const buildGroupId = groups[0]?.id ?? 'group1';
 
-export const createGameState = () => {
-  const battle = createBattle(map);
-  const state = {
-    map,
-    ...battle,
-    // кланы, все объекты карты и подготовленные очереди
-    statistics: createStatistics(battle.groups),
-    scenario: null,
-    victory: { ...DEFAULT_VICTORY },
-    winnerGroupIds: [],
+  Object.assign(state, battle, {
     phase: PHASES.READY,
-    winnerGroupId: null,
     elapsedSeconds: 0,
+    winnerGroupId: null,
+    winnerGroupIds: [],
     selectedIds: [],
-    camera: createCamera(),
-    viewport: { width: 0, height: 0 },
     placement: null,
-    buildGroupId: 'group1',
+    buildGroupId,
+    camera: focusOnGroup(entities, buildGroupId),
     relations: {},
     diplomacyMessage: '',
+    statistics: createStatistics(groups),
     visibility: {}
-  };
+  });
   refreshVisibility(state);
+};
+
+export const createGameState = () => {
+  const state = {
+    map: defaultMap,
+    scenario: null,
+    victory: { ...DEFAULT_VICTORY },
+    viewport: { width: 0, height: 0 }
+  };
+  prepareBattle(state, createBattle(defaultMap));
   return state;
 };

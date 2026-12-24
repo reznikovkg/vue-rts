@@ -1,5 +1,3 @@
-// Очередь приказов живет отдельно от объектов карты.
-// nextId связывает последовательные события одного персонажа.
 export const ORDER_TYPES = {
   MOVE: 'move',
   ATTACK: 'attack',
@@ -12,8 +10,9 @@ export const addOrders = (events, nextId, unitIds, order, append = false) => {
   const next = events.filter(event => append || !ids.has(event.unitId)).map(event => ({
     ...event
   }));
+  const lastOrders = new Map(next.map(event => [event.unitId, event]));
   unitIds.forEach(unitId => {
-    const previous = [...next].reverse().find(event => event.unitId === unitId);
+    const previous = lastOrders.get(unitId);
     const event = {
       ...order,
       id: nextId++,
@@ -24,6 +23,7 @@ export const addOrders = (events, nextId, unitIds, order, append = false) => {
       previous.nextId = event.id;
     }
     next.push(event);
+    lastOrders.set(unitId, event);
   });
   return { events: next, nextEventId: nextId };
 };

@@ -9,11 +9,10 @@
     @mousemove="onMouseMove"
     @mouseleave="onMouseLeave"
   >
-    <!-- все внутри рисуется в координатах мира, матрица камеры делает из квадратов ромбы -->
+
     <g :transform="matrix">
       <MapGround :map="map" />
-      <!-- здания и персонажи одним списком по глубине: ближние перекрывают дальние -->
-      <!-- во время стройки объекты не ловят клики: клик ставит здание, а не выбирает -->
+
       <g :class="objectsClass">
         <template v-for="item in objects" :key="item.entity.id">
           <MapBuilding
@@ -34,19 +33,9 @@
         </template>
       </g>
       <MapEffects />
-      <MapFog />
-      <g opacity="0.55" pointer-events="none">
-        <MapBuilding
-          v-for="memory in memories"
-          :key="`memory-${memory.id}`"
-          :building="memory"
-          :actions="actions"
-        />
-      </g>
       <BuildingGhost />
     </g>
-    <!-- HP рисуется в экранных координатах, чтобы шкала не искажалась изометрией -->
-    <!-- полоска видна у выбранных и раненых, чтобы не загромождать поле -->
+
     <g
       v-for="bar in healthBars"
       :key="bar.id"
@@ -70,22 +59,7 @@
         :fill="bar.color"
       />
     </g>
-    <circle
-      :cx="center.x"
-      :cy="center.y"
-      r="4"
-      class="game-field__center"
-    />
-    <text
-      v-for="label in labels"
-      :key="label.text"
-      :x="label.x"
-      :y="label.y"
-      class="game-field__label"
-    >
-      {{ label.text }}
-    </text>
-    <!-- рамка выделения, рисуется в точках экрана -->
+
     <rect
       v-if="box"
       v-bind="box"
@@ -99,7 +73,6 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useStore } from 'vuex';
 import { clamp, screenToWorld } from '@/game/camera';
 import {
-  BUILDING_TYPES,
   canAttack,
   entityAtPoint,
   isBuilding,
@@ -107,10 +80,13 @@ import {
   isWorker,
   typeOf,
 } from '@/game/entities';
+import { colorOf } from '@/game/groups';
 import { canDeliverTo } from '@/game/gathering';
 import { isClick, toRect } from '@/game/selection';
-import { buildingTop, rectOf } from '@/game/visuals';
+import { rectOf } from '@/game/visuals';
+import { buildingTop } from '@/game/building-models';
 import { pointVisible } from '@/game/visibility';
+import { PHASES } from '@/store/game';
 import { useGameLoop } from '@/composables/useGameLoop';
 import { useKeyboard } from '@/composables/useKeyboard';
 import MapGround from './MapGround.vue';
@@ -119,78 +95,66 @@ import MapUnit from './MapUnit.vue';
 import MapResource from './MapResource.vue';
 import BuildingGhost from './BuildingGhost.vue';
 import MapEffects from './MapEffects.vue';
-import MapFog from './MapFog.vue';
 
 const EDGE = 16;
 const PAN_SPEED = 700;
-const HP_WIDTH = 40; // px, полная полоска здоровья
-const UNIT_HEIGHT = 1.4; // высота фигурки персонажа в клетках
-const HP_OFFSET = 8; // px над макушкой
+const HP_WIDTH = 40;
+const UNIT_HEIGHT = 1.4;
+const SHIP_HEIGHT = 1.85;
+const HP_OFFSET = 8;
 
 const props = defineProps({
   actions: { type: Object, required: true }
 });
+
 const store = useStore();
 const svg = ref(null);
-const mouse = { x: 0, y: 0, inside: false }; // не реактивный: нужен только циклу
+const mouse = { x: 0, y: 0, inside: false };
 const { isPressed } = useKeyboard();
-const drag = ref(null); // рамка выделения: { from, to, add }, пока зажата ЛКМ
+const drag = ref(null);
 
 const map = computed(() => store.getters['game/getMap']);
-const visibleIds = computed(() => new Set(store.getters['game/getVisibleEntities'].map(e => e.id)));
-const memories = computed(() => store.getters['game/getRememberedBuildings']);
-const objects = computed(() => store.getters['game/getObjects'].filter(e =>
-  visibleIds.value.has(e.id)).map(entity => ({
+const objects = computed(() => store.getters['game/getObjects'].map(entity => ({
   entity,
   building: isBuilding(entity)
 })));
 const toScreen = point => store.getters['game/toScreen'](point);
-const groupColor = id => store.getters['game/getGroup'](id)?.color ?? '#999999';
+const groupColor = id => colorOf(store.getters['game/getGroup'](id));
 const matrix = computed(() => store.getters['game/getCameraMatrix']);
 const placement = computed(() => store.getters['game/getPlacement']);
 const objectsClass = computed(() => ({
   'game-field__objects--placing': !!placement.value
 }));
-const center = computed(() => toScreen({ x: 0, y: 0 }));
-const labels = computed(() => {
-  const { maxX, maxY } = map.value.bounds;
-  const x = toScreen({ x: maxX, y: 0 });
-  const y = toScreen({ x: 0, y: maxY });
-  return [{
-    text: '(0, 0)',
-    x: center.value.x + 8,
-    y: center.value.y - 6
-  }, {
-    text: 'x',
-    x: x.x + 6,
-    y: x.y
-  }, {
-    text: 'y',
-    x: y.x - 14,
-    y: y.y
-  }];
-});
 const box = computed(() => drag.value && rectOf(toRect(drag.value.from, drag.value.to)));
 
-// полоска над макушкой: подъем на h в мире - это сдвиг на -h по обеим осям
 const healthTop = entity => {
-  const lift = isBuilding(entity) ? BUILDING_TYPES[entity.type].size / 2 + buildingTop(entity,
-    BUILDING_TYPES[entity.type].height) : UNIT_HEIGHT;
+  const type = typeOf(entity);
+  let lift = type.ship ? SHIP_HEIGHT : UNIT_HEIGHT;
+  if (isBuilding(entity)) {
+    lift = type.size / 2 + buildingTop(entity, type.height);
+  }
   return toScreen({
     x: entity.x - lift,
     y: entity.y - lift
   }).y - HP_OFFSET;
 };
-const healthBars = computed(() => store.getters['game/getVisibleEntities'].filter(entity =>
-  !isResource(entity) && (entity.hp < typeOf(entity).maxHp
-  || store.getters['game/isSelected'](entity.id))).map(entity => ({
+
+const showHealth = entity => {
+  const selected = store.getters['game/isSelected'](entity.id);
+  return !isResource(entity) && (selected || entity.hp < typeOf(entity).maxHp);
+};
+
+const healthBar = entity => ({
   id: entity.id,
   transform: `translate(${toScreen(entity).x}, ${healthTop(entity)})`,
   width: HP_WIDTH * entity.hp / typeOf(entity).maxHp,
   color: groupColor(entity.groupId)
-})));
+});
 
-// координаты события внутри svg
+const healthBars = computed(() =>
+  store.getters['game/getVisibleEntities'].filter(showHealth).map(healthBar)
+);
+
 const toLocal = e => {
   const rect = svg.value.getBoundingClientRect();
   return {
@@ -199,12 +163,11 @@ const toLocal = e => {
   };
 };
 
-// ЛКМ: во время стройки - поставить здание (shift - строить дальше), иначе начинаем рамку выделения
 const onLeftClick = e => {
   if (placement.value) {
     if (!e.ctrlKey && pointVisible(store.getters['game/getVisibility'], placement.value)) {
       props.actions.placeBuilding({ keep: e.shiftKey });
-    } // ctrl+клик на маке - это правый клик
+    }
     return;
   }
   if (e.ctrlKey || e.altKey || e.metaKey) {
@@ -214,7 +177,6 @@ const onLeftClick = e => {
   drag.value = { from: point, to: point, add: e.shiftKey };
 };
 
-// отпустили ЛКМ (в том числе за полем): рамка выбирает персонажей, просто клик мимо объектов снимает выбор
 const onMouseUp = () => {
   if (!drag.value) {
     return;
@@ -233,29 +195,46 @@ const onMouseUp = () => {
   }
 };
 
-// ПКМ: отмена стройки, атака противника или движение; shift добавляет приказ в очередь
-const onRightClick = e => {
+const targetAt = (event, point) => {
+  const visible = store.getters['game/getVisibleEntities'];
+  const unitId = event.target.closest('[data-unit-id]')?.dataset.unitId;
+  if (unitId) {
+    return visible.find(entity => entity.id === Number(unitId));
+  }
+  const { camera, viewport } = store.state.game;
+  return entityAtPoint(visible, screenToWorld(camera, viewport, point));
+};
+
+const actionFor = target => {
+  const selected = store.getters['game/getSelected'];
+  if (isResource(target) && selected.some(isWorker)) {
+    return props.actions.gather;
+  }
+  if (selected.some(unit => canDeliverTo(unit, target))) {
+    return props.actions.deliver;
+  }
+  if (selected.some(unit => canAttack(unit, target, store.state.game.relations))) {
+    return props.actions.attack;
+  }
+  return null;
+};
+
+const onRightClick = event => {
   if (placement.value) {
     props.actions.cancelPlacement();
     return;
   }
-  const point = toLocal(e);
-  const { camera, viewport } = store.state.game;
-  const target = entityAtPoint(store.getters['game/getVisibleEntities'], screenToWorld(camera,
-    viewport, point));
-  const selected = store.getters['game/getSelected'];
-  if (isResource(target) && selected.some(isWorker)) {
-    props.actions.gather({ targetId: target.id, append: e.shiftKey });
-  } else if (selected.some(unit => canDeliverTo(unit, target))) {
-    props.actions.deliver({ targetId: target.id, append: e.shiftKey });
-  } else if (target && selected.some(unit => canAttack(unit, target, store.state.game.relations))) {
-    props.actions.attack({ targetId: target.id, append: e.shiftKey });
+  const point = toLocal(event);
+  const target = targetAt(event, point);
+  const action = target && actionFor(target);
+  const append = event.shiftKey;
+  if (action) {
+    action({ targetId: target.id, append });
   } else {
-    props.actions.move({ point, append: e.shiftKey });
+    props.actions.move({ point, append });
   }
 };
 
-// запоминаем курсор для прокрутки у края; во время стройки двигаем за ним здание-призрак
 const onMouseMove = e => {
   const point = toLocal(e);
   Object.assign(mouse, point, { inside: true });
@@ -271,19 +250,18 @@ const onMouseLeave = () => {
   mouse.inside = false;
 };
 
-// щипок на тачпаде (и ctrl+колесо) приходит с ctrlKey -> зум, свайп двумя пальцами -> сдвиг камеры
 const onWheel = e => {
-  if (e.ctrlKey) {
-    store.dispatch('game/zoomCamera', {
-      point: toLocal(e),
-      factor: Math.exp(-clamp(e.deltaY, -50, 50) * 0.01)
-    });
-  } else {
+  if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
     store.dispatch('game/panCamera', { dx: e.deltaX, dy: e.deltaY });
+    return;
   }
+  const pixels = e.deltaMode === 0 ? e.deltaY : e.deltaY * 16;
+  store.dispatch('game/zoomCamera', {
+    point: toLocal(e),
+    factor: Math.exp(-clamp(pixels, -100, 100) * (e.ctrlKey ? 0.01 : 0.002))
+  });
 };
 
-// камера: wasd, стрелки или курсор у края экрана
 const moveCamera = dt => {
   const { width, height } = store.state.game.viewport;
   const at = edge => mouse.inside && edge;
@@ -294,7 +272,7 @@ const moveCamera = dt => {
   if (!dx && !dy) {
     return;
   }
-  const len = Math.hypot(dx, dy); // по диагонали не быстрее
+  const len = Math.hypot(dx, dy);
   store.dispatch('game/panCamera', {
     dx: dx / len * PAN_SPEED * dt,
     dy: dy / len * PAN_SPEED * dt
@@ -302,27 +280,22 @@ const moveCamera = dt => {
 };
 useGameLoop(dt => {
   moveCamera(dt);
-  store.dispatch('game/tick', dt);
+  if (store.state.game.phase === PHASES.RUNNING) {
+    store.dispatch('game/tick', dt);
+  }
 });
+
 const resizeObserver = new ResizeObserver(([entry]) => store.dispatch('game/setViewport', {
   width: entry.contentRect.width,
   height: entry.contentRect.height
 }));
 
-// Esc - отменить стройку; ловим само нажатие, а не проверяем в цикле: короткое нажатие цикл может пропустить
-const onKeyDown = e => {
-  if (e.code === 'Escape' && placement.value) {
-    props.actions.cancelPlacement();
-  }
-};
 onMounted(() => {
   resizeObserver.observe(svg.value);
-  window.addEventListener('keydown', onKeyDown);
   window.addEventListener('mouseup', onMouseUp);
 });
 onBeforeUnmount(() => {
   resizeObserver.disconnect();
-  window.removeEventListener('keydown', onKeyDown);
   window.removeEventListener('mouseup', onMouseUp);
 });
 </script>
@@ -341,15 +314,6 @@ onBeforeUnmount(() => {
   &__health-back {
     fill: #1d2226;
     stroke: #0d1115;
-  }
-
-  &__center {
-    fill: #fff;
-  }
-  &__label {
-    fill: #fff;
-    font-size: 14px;
-    pointer-events: none;
   }
 
   &__box {

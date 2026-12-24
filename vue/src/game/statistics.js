@@ -5,8 +5,9 @@ const emptyRow = () => ({
   unitsDestroyed: 0,
   buildingsDestroyed: 0
 });
-export const createStatistics = groups => Object.fromEntries(groups.map(group => [group.id,
-  emptyRow()]));
+
+export const createStatistics = groups =>
+  Object.fromEntries(groups.map(group => [group.id, emptyRow()]));
 
 export const addStatisticsGroup = (statistics, groupId) => {
   if (!statistics[groupId]) {
@@ -14,7 +15,6 @@ export const addStatisticsGroup = (statistics, groupId) => {
   }
 };
 
-// Учитываются доставка на склад и боевые уничтожения, но не торговля и самоуничтожение.
 export const recordFrameStatistics = (statistics, kills = [], deliveries = []) => {
   for (const kill of kills) {
     const row = statistics[kill.groupId];

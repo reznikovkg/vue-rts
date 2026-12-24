@@ -1,36 +1,39 @@
 import { createResource, RESOURCE_NODES } from './entities.js';
+import { findNearbyPoint } from './grid-search.js';
 import { canPlaceUnit } from './placement.js';
 
-// Четыре нейтральных месторождения рядом с каждой стартовой базой, на свободной суше.
-export const createResourceNodes = (map, entities, anchors) => {
+const MAX_SEARCH_RADIUS = 12;
+const RESOURCE_OFFSETS = [
+  { x: 6, y: 0 },
+  { x: 0, y: 6 },
+  { x: -6, y: 0 },
+  { x: 0, y: -6 },
+];
+
+const resourceCenter = (anchor, offset) => ({
+  x: Math.floor(anchor.x + offset.x) + 0.5,
+  y: Math.floor(anchor.y + offset.y) + 0.5,
+});
+
+const placeBaseResources = (map, occupied, anchor) => {
   const nodes = [];
-  for (const anchor of anchors) {
-    for (const [index, type] of Object.keys(RESOURCE_NODES).entries()) {
-      const offsets = [[6, 0], [0, 6], [-6, 0], [0, -6]];
-      const [dx, dy] = offsets[index];
-      const x = Math.floor(anchor.x + dx) + 0.5;
-      const y = Math.floor(anchor.y + dy) + 0.5;
-      let spot = null;
-      for (let r = 0; r <= 12 && !spot; r++) {
-        for (let i = -r; i <= r && !spot; i++) {
-          for (let j = -r; j <= r && !spot; j++) {
-            if (Math.max(Math.abs(i), Math.abs(j)) !== r) {
-              continue;
-            }
-            const p = {
-              x: x + i,
-              y: y + j
-            };
-            if (canPlaceUnit(map, [...entities, ...nodes], RESOURCE_NODES[type], p)) {
-              spot = p;
-            }
-          }
-        }
-      }
-      if (spot) {
-        nodes.push(createResource(type, spot.x, spot.y));
-      }
+  Object.keys(RESOURCE_NODES).forEach((type, index) => {
+    const center = resourceCenter(anchor, RESOURCE_OFFSETS[index]);
+    const spot = findNearbyPoint(center, MAX_SEARCH_RADIUS, point =>
+      canPlaceUnit(map, occupied, RESOURCE_NODES[type], point)
+    );
+    if (!spot) {
+      return;
     }
-  }
+
+    const node = createResource(type, spot.x, spot.y);
+    occupied.push(node);
+    nodes.push(node);
+  });
   return nodes;
+};
+
+export const createResourceNodes = (map, entities, anchors) => {
+  const occupied = [...entities];
+  return anchors.flatMap(anchor => placeBaseResources(map, occupied, anchor));
 };

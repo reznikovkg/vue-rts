@@ -1,7 +1,7 @@
 import { cameraMatrix, worldToScreen } from '../../game/camera.js';
 import { isBuilding, isUnit, typeOf } from '../../game/entities.js';
 import { BUILDING_COSTS, canAfford } from '../../game/economy.js';
-import { canObserve, rememberedBuildings } from '../../game/visibility.js';
+import { canObserve, rememberedBuildings, visibilityPaths } from '../../game/visibility.js';
 import { remainingGroups } from '../../game/result.js';
 import { canPlaceBuilding } from '../../game/placement.js';
 import { PHASES } from './constants.js';
@@ -9,7 +9,6 @@ import { observed } from './helpers.js';
 
 const byDepth = (a, b) => a.x + a.y - (b.x + b.y);
 
-// персонаж за зданием, если стоит за его дальней стороной (и не вышел за ближнюю)
 const isBehind = (unit, building) => {
   const half = typeOf(building).size / 2;
   if (unit.x > building.x + half || unit.y > building.y + half) {
@@ -18,8 +17,6 @@ const isBehind = (unit, building) => {
   return unit.x < building.x - half || unit.y < building.y - half;
 };
 
-// глубина для порядка рисования: у зданий и далеких персонажей x + y,
-// персонажа рядом со зданием ставим строго перед ним или за ним
 const drawDepth = (entity, buildings) => {
   if (isBuilding(entity)) {
     return entity.x + entity.y;
@@ -30,27 +27,37 @@ const drawDepth = (entity, buildings) => {
       return depth;
     }
     const center = building.x + building.y;
-    return isBehind(entity, building) ? Math.min(depth, center - 0.01) : Math.max(depth,
-      center + 0.01);
+    return isBehind(entity, building)
+      ? Math.min(depth, center - 0.01)
+      : Math.max(depth, center + 0.01);
   }, entity.x + entity.y);
+};
+
+const visibleEntities = state => {
+  const visibility = observed(state);
+  return state.entities.filter(entity => canObserve(visibility, entity, state.buildGroupId));
 };
 
 export const getters = {
   getMap: state => state.map,
   getVisibility: observed,
-  getVisibleEntities: state => state.entities.filter(e => canObserve(observed(state), e,
-    state.buildGroupId)),
+  getFogPaths: state => visibilityPaths(state.map, observed(state)),
+  getVisibleEntities: visibleEntities,
   getRememberedBuildings: state => rememberedBuildings(observed(state), state.entities,
     state.buildGroupId),
   getUnits: state => state.entities.filter(isUnit).sort(byDepth),
   getBuildings: state => state.entities.filter(isBuilding).sort(byDepth),
-  // здания и персонажи вместе, от дальних к ближним: ближние рисуются поверх
-  getObjects: state => {
-    const buildings = state.entities.filter(isBuilding);
-    return state.entities.map(entity => ({
+
+  getObjects: (state, getters) => {
+    const visible = getters?.getVisibleEntities ?? visibleEntities(state);
+    const buildings = visible.filter(isBuilding);
+    const layers = visible.map(entity => ({
       entity,
       depth: drawDepth(entity, buildings)
-    })).sort((a, b) => a.depth - b.depth).map(({ entity }) => entity);
+    }));
+
+    layers.sort((first, second) => first.depth - second.depth);
+    return layers.map(layer => layer.entity);
   },
   getSelected: state => state.entities.filter(entity => state.selectedIds.includes(entity.id)),
   isSelected: state => id => state.selectedIds.includes(id),

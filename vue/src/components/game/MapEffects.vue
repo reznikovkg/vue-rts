@@ -1,21 +1,20 @@
 <template>
-  <!-- эффекты поверх объектов, в координатах мира; на игру не влияют, только картинка -->
   <g class="map-effects">
-    <!-- удары: штрихи летят от атакующего к цели, пока он бьет -->
+
     <line
       v-for="strike in strikes"
       :key="strike.id"
       v-bind="strike.line"
       class="map-effects__strike"
     />
-    <!-- погибшие: вспышка цвета группы, расходится и гаснет -->
+
     <circle
       v-for="death in visibleDeaths"
       :key="death.id"
       v-bind="death.circle"
       class="map-effects__death"
     />
-    <!-- куда отдан приказ: расходящееся кольцо, красное - атака -->
+
     <circle
       v-for="marker in visibleMarkers"
       :key="marker.id"
@@ -34,7 +33,7 @@ import { colorOf } from '@/game/groups';
 import { PHASES } from '@/store/game';
 import { pointVisible } from '@/game/visibility';
 
-const EFFECT_TIME = 700; // мс, столько же длится css-анимация
+const EFFECT_TIME = 700;
 const MARKER_RADIUS = 0.7;
 const store = useStore();
 const markers = ref([]);
@@ -46,10 +45,14 @@ const effectVisible = effect => pointVisible(store.getters['game/getVisibility']
   x: effect.circle.cx,
   y: effect.circle.cy
 });
+watch(() => [store.state.game.buildGroupId, store.state.game.map], () => {
+  markers.value = [];
+  deaths.value = [];
+});
+
 const visibleDeaths = computed(() => deaths.value.filter(effectVisible));
 const visibleMarkers = computed(() => markers.value.filter(effectVisible));
 
-// эффект живет EFFECT_TIME и сам удаляется из списка
 const addEffect = (list, effect) => {
   const id = nextId++;
   list.value = [...list.value, { id, ...effect }];
@@ -69,7 +72,6 @@ const addMarker = (point, className) => {
   });
 };
 
-// приказ идти: кольцо там, куда кликнули, если есть кого вести
 const onMove = ({ point }) => {
   const hasUnits = store.getters['game/getSelected'].some(isUnit);
   if (!hasUnits) {
@@ -79,7 +81,6 @@ const onMove = ({ point }) => {
   addMarker(screenToWorld(camera, viewport, point), 'map-effects__marker--move');
 };
 
-// приказ атаковать: красное кольцо на цели
 const onAttack = ({ targetId }) => {
   const target = visibleEntities.value.find(entity => entity.id === targetId);
   if (target) {
@@ -87,9 +88,8 @@ const onAttack = ({ targetId }) => {
   }
 };
 
-// кто пропал из списка за кадр - погиб; при загрузке сценария вспышек не нужно
 watch(entities, (now, before) => {
-  if (store.state.game.phase === PHASES.READY) {
+  if (store.state.game.phase !== PHASES.RUNNING) {
     return;
   }
   const aliveIds = new Set(now.map(entity => entity.id));
@@ -106,7 +106,6 @@ watch(entities, (now, before) => {
   });
 });
 
-// атакующий рядом с целью (уже не идет к ней) - рисуем удары
 const strikes = computed(() => {
   const byId = new Map(visibleEntities.value.map(entity => [entity.id, entity]));
   return visibleEntities.value.filter(unit => isUnit(unit) && unit.attackTargetId !== null
@@ -124,7 +123,6 @@ const strikes = computed(() => {
   });
 });
 
-// callbacks стора показывают маркеры приказов; при уходе с поля отписываемся
 const unsubscribe = store.subscribeAction(({ type, payload }) => {
   if (type === 'game/moveSelected') {
     onMove(payload);
@@ -175,7 +173,6 @@ onBeforeUnmount(unsubscribe);
   }
 }
 
-// уменьшаем сдвиг штриха - штрихи бегут от начала линии к концу
 @keyframes strike {
   from {
     stroke-dashoffset: 15;

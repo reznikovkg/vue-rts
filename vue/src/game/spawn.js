@@ -1,33 +1,20 @@
-// спавн: где рядом со зданием появится новый персонаж
 import { BUILDING_TYPES, UNIT_TYPES } from './entities.js';
 import { canPlaceUnit, shipyardLayout, toBox } from './placement.js';
+import { perimeterCells } from './grid-search.js';
 
-// сколько колец клеток вокруг здания проверяем, прежде чем сдаться
 const MAX_RING = 10;
 
-// клетки кольца номер ring вокруг квадрата здания (ring = 1 - вплотную к стенам)
 const ringCells = (box, ring) => {
-  const minI = box.minX - ring;
-  const maxI = box.maxX + ring - 1;
-  const minJ = box.minY - ring;
-  const maxJ = box.maxY + ring - 1;
-  const cells = [];
-  for (let i = minI; i <= maxI; i++) {
-    for (let j = minJ; j <= maxJ; j++) {
-      if (i === minI || i === maxI || j === minJ || j === maxJ) {
-        cells.push({
-          x: i + 0.5,
-          y: j + 0.5
-        });
-      }
-    }
-  }
-  return cells;
+  const minX = box.minX - ring;
+  const maxX = box.maxX + ring - 1;
+  const minY = box.minY - ring;
+  const maxY = box.maxY + ring - 1;
+  return Array.from(perimeterCells(minX, minY, maxX, maxY), cell => ({
+    x: cell.x + 0.5,
+    y: cell.y + 0.5,
+  }));
 };
 
-// ближайшая к зданию свободная клетка для персонажа unitType; null - вокруг все занято
-// внутри кольца сначала ближние к зрителю стороны (x или y больше, чем у здания), чтобы новичка не закрыло стеной,
-// потом клетки ближе к центру здания (середины сторон, а не углы)
 export const findSpawnPoint = (map, entities, building, unitType) => {
   const box = toBox(building.x, building.y, BUILDING_TYPES[building.type].size);
   const distance = p => Math.hypot(p.x - building.x, p.y - building.y);
@@ -41,10 +28,13 @@ export const findSpawnPoint = (map, entities, building, unitType) => {
       return point;
     }
   }
+  const isFront = point => point.x > box.maxX || point.y > box.maxY;
+  const isFree = point => canPlaceUnit(map, entities, UNIT_TYPES[unitType], point);
+  const preferFront = (first, second) =>
+    Number(isFront(second)) - Number(isFront(first)) || distance(first) - distance(second);
+
   for (let ring = 1; ring <= MAX_RING; ring++) {
-    const isFront = p => p.x > box.maxX || p.y > box.maxY;
-    const free = ringCells(box, ring).filter(p => canPlaceUnit(map, entities, UNIT_TYPES[unitType],
-      p)).sort((a, b) => isFront(b) - isFront(a) || distance(a) - distance(b));
+    const free = ringCells(box, ring).filter(isFree).sort(preferFront);
     if (free.length) {
       return free[0];
     }

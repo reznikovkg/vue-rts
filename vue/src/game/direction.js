@@ -1,10 +1,14 @@
-// Оси мира: x растет на восток, y — на юг.
-export const DIRECTIONS = ['east', 'southEast', 'south', 'southWest', 'west', 'northWest', 'north',
-  'northEast'];
+export const DIRECTIONS = [
+  'east', 'southEast', 'south', 'southWest',
+  'west', 'northWest', 'north', 'northEast'
+];
+
+const ANGLE_STEP = 2 * Math.PI / DIRECTIONS.length;
 
 export const directionOf = (dx, dy, fallback = 'south') => {
   if (Math.hypot(dx, dy) < 1e-9) {
     return fallback;
   }
-  return DIRECTIONS[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8];
+  const sector = Math.round(Math.atan2(dy, dx) / ANGLE_STEP);
+  return DIRECTIONS[(sector + DIRECTIONS.length) % DIRECTIONS.length];
 };

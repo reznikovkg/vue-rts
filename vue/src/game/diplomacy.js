@@ -3,7 +3,9 @@ import { removeOrder, ORDER_TYPES } from './events.js';
 import { areEnemies, relationKey, RELATIONS } from './relations.js';
 
 export const nationStrength = (entities, groupId) => entities.reduce((sum, entity) => {
-  if (entity.groupId !== groupId || entity.hp <= 0) return sum;
+  if (entity.groupId !== groupId || entity.hp <= 0) {
+    return sum;
+  }
 
   const type = typeOf(entity);
   const combatPower = isUnit(entity) ? (type.attack ?? 0) * (type.attackSpeed ?? 0) : 0;
@@ -56,7 +58,9 @@ export const changeRelation = (state, requester, recipient, relation) => {
   const validGroups = [requester, recipient].every(id =>
     state.groups.some(group => group.id === id)
   );
-  if (!validGroups) return false;
+  if (!validGroups) {
+    return false;
+  }
 
   if (
     relation === RELATIONS.ALLY &&

@@ -10,7 +10,9 @@ const VALID_PHASES = ['ready', 'running', 'paused', 'finished'];
 const isPositiveId = id => Number.isSafeInteger(id) && id > 0;
 
 const slotKey = slot => {
-  if (!SAVE_SLOTS.includes(slot)) throw new Error('Недопустимый слот');
+  if (!SAVE_SLOTS.includes(slot)) {
+    throw new Error('Недопустимый слот');
+  }
   return `vue-rts-lab3-game-v1-slot-${slot}`;
 };
 
@@ -144,7 +146,7 @@ export const validateSnapshot = snapshot => {
 
   state.selectedIds = state.selectedIds.filter(id => ids.has(id));
   state.nextEventId = Math.max(state.nextEventId, maxEventId + 1);
-  // Игрок самостоятельно продолжает загруженную партию.
+
   if (state.phase === 'running') state.phase = 'paused';
   delete state.viewport;
 
@@ -160,7 +162,9 @@ export const saveGame = (storage, slot, state) => {
 
 export const loadGame = (storage, slot) => {
   const raw = storage.getItem(slotKey(slot));
-  if (!raw) throw new Error('Слот пуст');
+  if (!raw) {
+    throw new Error('Слот пуст');
+  }
   return JSON.parse(raw);
 };
 
@@ -169,7 +173,9 @@ export const removeGame = (storage, slot) => storage.removeItem(slotKey(slot));
 export const listSaves = storage => SAVE_SLOTS.map(slot => {
   try {
     const raw = storage.getItem(slotKey(slot));
-    if (!raw) return { slot, label: 'Пусто', occupied: false };
+    if (!raw) {
+      return { slot, label: 'Пусто', occupied: false };
+    }
     const snapshot = JSON.parse(raw);
     return {
       slot,

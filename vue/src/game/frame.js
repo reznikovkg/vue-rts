@@ -1,142 +1,184 @@
-// Один кадр: берём состояние карты и текущие события, применяем приказы и
-// возвращаем новое состояние. Компоненты ничего не рассчитывают сами.
-import { advanceBattle } from './combat.js';
+import { advanceBattle, resetAttack } from './combat.js';
+import { canAttack, isBuilding, isBuilt, isResource, isUnit, stepToTarget, typeOf } from './entities.js';
+import { ORDER_TYPES } from './events.js';
 import { advanceGathering, isWorkOrder, stopWorkMovement } from './gathering.js';
-import { isResource } from './entities.js';
-import { canAttack, isBuilding, isBuilt, isUnit, stepToTarget, typeOf } from './entities.js';
-import { ORDER_TYPES, removeOrder } from './events.js';
+import { distance } from './geometry.js';
 import { advanceUnit, routeUnit } from './pathfinding.js';
 
-export const advanceFrame = (entities, events, dt, map, relations) => {
-  const kills = [];
-  let nextEntities = entities.map(entity => ({ ...entity }));
-  let nextEvents = events.map(event => ({ ...event }));
-  const deliveries = [];
-  const byId = new Map(nextEntities.map(entity => [entity.id, entity]));
-  const firstOrder = unit => nextEvents.find(event => event.unitId === unit.id);
-  const finish = event => nextEvents = removeOrder(nextEvents, event.id);
-
-  // стройка идет сама: за buildTime секунд progress доходит от 0 до 1
-  nextEntities.filter(entity => isBuilding(entity) && !isBuilt(entity)).forEach(building => {
-    building.progress = Math.min(1, building.progress + dt / typeOf(building).buildTime);
-  });
-
-  // Устанавливаем актуальный приказ. Недействительные цели пропускаем,
-  // чтобы они не блокировали следующие события в очереди.
-  const activate = unit => {
-    let event = firstOrder(unit);
-    while (event?.type === ORDER_TYPES.ATTACK
-      && !canAttack(unit, byId.get(event.targetId), relations)) {
-      finish(event);
-      event = firstOrder(unit);
+const advanceConstruction = (entities, dt) => {
+  for (const building of entities) {
+    if (isBuilding(building) && !isBuilt(building)) {
+      const progress = building.progress + dt / typeOf(building).buildTime;
+      building.progress = Math.min(1, progress);
     }
-    if (event?.type === ORDER_TYPES.MOVE) {
-      if (map) {
-        if (unit.activeEventId !== event.id) {
-          routeUnit(map, nextEntities, unit, event.target, event.groupIds);
-        }
-      } else {
-        unit.target = {
-          ...event.target
-        };
-      }
-      unit.attackTargetId = null;
-      unit.attackCooldown = 0;
-    } else if (isWorkOrder(event)) {
-      if (unit.activeEventId !== event.id) {
-        stopWorkMovement(unit);
-      }
-      unit.attackTargetId = null;
-      unit.attackCooldown = 0;
-    } else if (event?.type === ORDER_TYPES.ATTACK) {
-      if (unit.activeEventId !== event.id) {
-        unit.target = null;
-        unit.path = [];
-        unit.routeGoal = null;
-        unit.repathDelay = 0;
-      }
-      if (unit.attackTargetId !== event.targetId) {
-        unit.attackCooldown = 0;
-      }
-      unit.attackTargetId = event.targetId;
-    } else {
-      unit.target = null;
-      unit.path = [];
-      unit.attackTargetId = null;
-      unit.attackCooldown = 0;
+  }
+};
+
+const createOrderQueue = events => {
+  const pending = events.map(event => ({ ...event }));
+  const byUnit = new Map();
+  const completed = new Set();
+
+  for (const event of pending) {
+    if (!byUnit.has(event.unitId)) {
+      byUnit.set(event.unitId, []);
     }
-    unit.activeEventId = event?.id ?? null;
-    return event;
+    byUnit.get(event.unitId).push(event);
+  }
+
+  const current = unit => byUnit.get(unit.id)?.[0];
+  const finish = unit => {
+    const event = byUnit.get(unit.id).shift();
+    completed.add(event.id);
   };
-  const moveDistances = new Map();
-  nextEntities.filter(isUnit).forEach(unit => {
-    const event = activate(unit);
-    if (event?.type === ORDER_TYPES.MOVE) {
-      moveDistances.set(unit.id, Math.hypot(unit.x - event.target.x, unit.y - event.target.y));
-    }
-  });
+  const remaining = entities => {
+    const aliveIds = new Set(entities.map(entity => entity.id));
+    return pending.filter(event => aliveIds.has(event.unitId) && !completed.has(event.id));
+  };
 
-  // Движение и бой рассчитываются в одной симуляции, а не в SVG-компонентах.
-  const workingIds = new Set(nextEntities.filter(isUnit).filter(unit =>
-    isWorkOrder(firstOrder(unit))).map(unit => unit.id));
-  nextEntities = advanceBattle(nextEntities, dt, map, relations, kill => kills.push(kill),
-    workingIds);
-  const aliveIds = new Set(nextEntities.map(entity => entity.id));
-  nextEvents = nextEvents.filter(event => aliveIds.has(event.unitId));
-  nextEntities.filter(isUnit).forEach(unit => {
-    const event = firstOrder(unit);
-    if (!event) {
-      return;
+  return { current, finish, remaining };
+};
+
+const activateMove = ({ map, entities }, unit, event) => {
+  if (!map) {
+    unit.target = { ...event.target };
+  } else if (unit.activeEventId !== event.id) {
+    routeUnit(map, entities, unit, event.target, event.groupIds);
+  }
+  resetAttack(unit);
+};
+
+const activateAttack = (unit, event) => {
+  if (unit.activeEventId !== event.id) {
+    unit.target = null;
+    unit.path = [];
+    unit.routeGoal = null;
+    unit.repathDelay = 0;
+  }
+  if (unit.attackTargetId !== event.targetId) {
+    unit.attackCooldown = 0;
+  }
+  unit.attackTargetId = event.targetId;
+};
+
+const isInvalidAttack = (frame, unit, event) =>
+  event?.type === ORDER_TYPES.ATTACK &&
+  !canAttack(unit, frame.byId.get(event.targetId), frame.relations);
+
+const activateOrder = (frame, unit) => {
+  const { orders } = frame;
+  while (isInvalidAttack(frame, unit, orders.current(unit))) {
+    orders.finish(unit);
+  }
+
+  const event = orders.current(unit);
+  if (event?.type === ORDER_TYPES.MOVE) {
+    activateMove(frame, unit, event);
+  } else if (isWorkOrder(event)) {
+    if (unit.activeEventId !== event.id) {
+      stopWorkMovement(unit);
     }
+    resetAttack(unit);
+  } else if (event?.type === ORDER_TYPES.ATTACK) {
+    activateAttack(unit, event);
+  } else {
+    unit.target = null;
+    unit.path = [];
+    resetAttack(unit);
+  }
+  unit.activeEventId = event?.id ?? null;
+  return event;
+};
+
+const finishOrder = (frame, unit) => {
+  frame.orders.finish(unit);
+  return activateOrder(frame, unit);
+};
+
+const prepareUnits = frame => {
+  const workingIds = new Set();
+  for (const unit of frame.entities) {
+    if (!isUnit(unit)) {
+      continue;
+    }
+    const event = activateOrder(frame, unit);
     if (isWorkOrder(event)) {
-      if (advanceGathering(map, nextEntities, unit, event, dt, deliveries)) {
-        stopWorkMovement(unit);
-        finish(event);
-        activate(unit);
-      }
-      return;
+      workingIds.add(unit.id);
+    } else if (!frame.map && event?.type === ORDER_TYPES.MOVE) {
+      const travelTime = distance(unit, event.target) / typeOf(unit).speed;
+      unit.remainingTime = Math.max(0, frame.dt - travelTime);
     }
-    if (event.type === ORDER_TYPES.ATTACK) {
-      // Атака завершается, когда цель погибла или перестала быть доступна.
-      if (!canAttack(unit, nextEntities.find(entity => entity.id === event.targetId), relations)) {
-        finish(event);
-        activate(unit);
-      }
-      return;
+  }
+  return workingIds;
+};
+
+const continueMovement = (frame, unit) => {
+  let remaining = unit.remainingTime;
+  let event = finishOrder(frame, unit);
+
+  while (event?.type === ORDER_TYPES.MOVE && remaining > 0) {
+    if (frame.map) {
+      remaining = advanceUnit(frame.map, frame.entities, unit, remaining);
+    } else {
+      const travelTime = distance(unit, event.target) / typeOf(unit).speed;
+      Object.assign(unit, stepToTarget(unit, remaining));
+      remaining = Math.max(0, remaining - travelTime);
     }
     if (unit.target) {
       return;
-    } // точка ещё не достигнута
-    finish(event);
-
-    // Если в одном кадре дошли до точки, используем оставшееся время
-    // для следующего участка: между точками маршрута нет остановки.
-    let remaining = map ? unit.remainingTime : Math.max(0,
-      dt - moveDistances.get(unit.id) / typeOf(unit).speed);
-    let next = activate(unit);
-    while (next?.type === ORDER_TYPES.MOVE && remaining > 0) {
-      const distance = Math.hypot(next.target.x - unit.x, next.target.y - unit.y);
-      if (map) {
-        remaining = advanceUnit(map, nextEntities, unit, remaining);
-      } else {
-        Object.assign(unit, stepToTarget(unit, remaining));
-      }
-      if (unit.target) {
-        break;
-      }
-      if (!map) {
-        remaining = Math.max(0, remaining - distance / typeOf(unit).speed);
-      }
-      finish(next);
-      next = activate(unit);
     }
-  });
-  nextEntities.filter(isUnit).forEach(unit => delete unit.remainingTime);
-  nextEntities = nextEntities.filter(entity => !isResource(entity) || entity.remaining > 0);
-  return {
+    event = finishOrder(frame, unit);
+  }
+};
+
+const completeUnitOrder = (frame, unit) => {
+  const { map, entities, dt, deliveries, orders } = frame;
+  const event = orders.current(unit);
+  if (!event) {
+    return;
+  }
+
+  if (isWorkOrder(event)) {
+    if (advanceGathering(map, entities, unit, event, dt, deliveries)) {
+      stopWorkMovement(unit);
+      finishOrder(frame, unit);
+    }
+  } else if (isInvalidAttack(frame, unit, event)) {
+    finishOrder(frame, unit);
+  } else if (event.type === ORDER_TYPES.MOVE && !unit.target) {
+    continueMovement(frame, unit);
+  }
+};
+
+export const advanceFrame = (entities, events, dt, map, relations) => {
+  const nextEntities = entities.map(entity => ({ ...entity }));
+  const frame = {
     entities: nextEntities,
-    events: nextEvents,
-    deliveries,
+    byId: new Map(nextEntities.map(entity => [entity.id, entity])),
+    orders: createOrderQueue(events),
+    deliveries: [],
+    map,
+    relations,
+    dt
+  };
+
+  advanceConstruction(nextEntities, dt);
+  const workingIds = prepareUnits(frame);
+  const kills = [];
+  const recordKill = kill => kills.push(kill);
+  frame.entities = advanceBattle(nextEntities, dt, map, relations, recordKill, workingIds);
+
+  for (const unit of frame.entities) {
+    if (isUnit(unit)) {
+      completeUnitOrder(frame, unit);
+      delete unit.remainingTime;
+    }
+  }
+
+  return {
+    entities: frame.entities.filter(entity => !isResource(entity) || entity.remaining > 0),
+    events: frame.orders.remaining(frame.entities),
+    deliveries: frame.deliveries,
     kills
   };
 };

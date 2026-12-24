@@ -1,14 +1,13 @@
 <template>
-  <details class="save-panel" @toggle="refresh">
-    <summary>Сохранения игры</summary>
+  <div class="save-panel">
     <div v-for="row in slots" :key="row.slot" class="save-row">
-      <small>Слот {{ row.slot }}: {{ row.label }}</small>
-      <button @click="save(row)">Сохранить</button>
+      <div>Слот {{ row.slot }} <small>{{ row.label }}</small></div>
+      <button v-if="!loadOnly" @click="save(row)">Сохранить</button>
       <button :disabled="!row.occupied" @click="load(row)">Загрузить</button>
-      <button :disabled="!row.occupied" @click="erase(row)">Удалить</button>
+      <button v-if="!loadOnly && row.occupied" @click="erase(row)">Удалить</button>
     </div>
-    <small role="status">{{ message }}</small>
-  </details>
+    <p v-if="message" role="status">{{ message }}</p>
+  </div>
 </template>
 
 <script setup>
@@ -16,6 +15,8 @@ import { ref, onMounted } from 'vue';
 import { useStore } from 'vuex';
 import { listSaves, saveGame, loadGame, removeGame } from '@/game/game-saves';
 
+defineProps({ loadOnly: Boolean });
+const emit = defineEmits(['loaded']);
 const store = useStore();
 const slots = ref([]);
 const message = ref('');
@@ -46,8 +47,11 @@ const save = row => {
 };
 
 const load = row => {
-  if (window.confirm('Загрузить сохраненную игру? Текущая партия будет заменена.')) {
-    run(() => store.commit('game/RESTORE_GAME', loadGame(window.localStorage, row.slot)));
+  if (!store.state.hasGame || window.confirm('Загрузить сохраненную игру? Текущая партия будет заменена.')) {
+    run(() => {
+      store.commit('game/RESTORE_GAME', loadGame(window.localStorage, row.slot));
+      emit('loaded');
+    });
   }
 };
 
@@ -58,23 +62,22 @@ const erase = row => {
 };
 </script>
 
-<style scoped>
-.save-panel {
-  margin: 6px 0;
-  max-height: 190px;
-  overflow: auto;
-}
+<style scoped lang="scss">
+@use '@/assets/game-ui' as ui;
 .save-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px;
-  margin: 5px 0;
+  gap: 7px;
+  padding: 12px 0;
+  border-top: 1px solid ui.$border;
 }
-.save-row small {
+.save-row div {
   width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
-button {
-  cursor: pointer;
-  padding: 3px;
-}
+small { color: ui.$muted; }
+button { @include ui.button; }
+p { color: ui.$accent; }
 </style>

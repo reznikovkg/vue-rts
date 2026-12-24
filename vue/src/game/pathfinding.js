@@ -1,32 +1,27 @@
-// обход объектов: ищем путь по клеткам (A*), потом срезаем лишние повороты
 import { stepToTarget, typeOf } from './entities.js';
+import { distance } from './geometry.js';
+import { PriorityQueue } from './priority-queue.js';
+import { ringOffsets } from './grid-search.js';
 import { canPlaceUnit, canUseUnitTerrain, isSegmentClear } from './placement.js';
 
-// 8 соседей клетки: 4 по сторонам и 4 по диагонали
 const NEIGHBORS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
-// с таким шагом проверяем местность на отрезке: здания проверяются отдельно и точно,
-// а под персонажем (он не меньше 0.8 клетки) и так проверяются все клетки круга
-const CHECK_STEP = 0.25;
-
-// как далеко от цели ищем свободную клетку, если цель в здании
+const TERRAIN_SAMPLE_STEP = 0.25;
 const MAX_SEARCH_RING = 20;
-const REPATH_DELAY = 0.5; // между попытками обойти движущееся препятствие, в секундах
-const MAX_NODES = 6000; // больше клеток за один поиск не раскрываем, идем к самой близкой найденной
+const REPATH_DELAY_SECONDS = 0.5;
+const MAX_EXPANDED_CELLS = 6000;
 
-const keyOf = (i, j) => `${i},${j}`;
+const keyOf = ({ i, j }) => `${i},${j}`;
 const cellOf = (grid, point) => ({
   i: Math.round(point.x - grid.origin.x),
   j: Math.round(point.y - grid.origin.y)
 });
-// цель совпадает с узлом сетки, чтобы можно было подойти к месту внутри плотного строя
+
 const pointOf = (grid, cell) => ({
   x: grid.origin.x + cell.i,
   y: grid.origin.y + cell.j
 });
 
-// все, что нужно поиску: местность, размер персонажа и остальные объекты
-// free - запомненные ответы "свободна ли клетка": за один поиск объекты не двигаются, считаем каждую клетку один раз
 const createGrid = (map, entities, radius, from, origin) => ({
   map,
   radius,
@@ -38,63 +33,26 @@ const createGrid = (map, entities, radius, from, origin) => ({
 });
 
 const isFreeCell = (grid, cell) => {
-  const key = keyOf(cell.i, cell.j);
+  const key = keyOf(cell);
   if (!grid.free.has(key)) {
     grid.free.set(key, isFreePoint(grid, pointOf(grid, cell)));
   }
   return grid.free.get(key);
 };
 
-// очередь с приоритетом (двоичная куча): клетку с наименьшим f достаем сразу, а не перебором всего списка
-const fOf = node => node.g + node.h;
-
-const heapPush = (heap, node) => {
-  heap.push(node);
-  let k = heap.length - 1;
-  while (k > 0) {
-    const parent = k - 1 >> 1;
-    if (fOf(heap[parent]) <= fOf(heap[k])) {
-      break;
-    }
-    [heap[parent], heap[k]] = [heap[k], heap[parent]];
-    k = parent;
-  }
-};
-
-const heapPop = heap => {
-  const top = heap[0];
-  const last = heap.pop();
-  if (heap.length) {
-    heap[0] = last;
-    let k = 0;
-    for (;;) {
-      const left = k * 2 + 1;
-      const right = left + 1;
-      let min = k;
-      if (left < heap.length && fOf(heap[left]) < fOf(heap[min])) {
-        min = left;
-      }
-      if (right < heap.length && fOf(heap[right]) < fOf(heap[min])) {
-        min = right;
-      }
-      if (min === k) {
-        break;
-      }
-      [heap[min], heap[k]] = [heap[k], heap[min]];
-      k = min;
-    }
-  }
-  return top;
-};
 const isFreePoint = (grid, p) => canPlaceUnit(grid.map, grid.obstacles, grid.unitType, p);
 
-// можно ли пройти по прямой: проверяем точки отрезка с маленьким шагом
 const canWalkStraight = (grid, from, to) => {
-  if (!isFreePoint(grid, to) || !grid.obstacles.every(entity => isSegmentClear(from, to,
-    grid.radius, entity, grid.unitType))) {
+  if (!isFreePoint(grid, to)) {
     return false;
   }
-  const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / CHECK_STEP);
+  const blocked = grid.obstacles.some(entity =>
+    !isSegmentClear(from, to, grid.radius, entity, grid.unitType)
+  );
+  if (blocked) {
+    return false;
+  }
+  const steps = Math.ceil(distance(from, to) / TERRAIN_SAMPLE_STEP);
   for (let k = 1; k <= steps; k++) {
     const t = k / steps;
     const point = {
@@ -108,106 +66,114 @@ const canWalkStraight = (grid, from, to) => {
   return true;
 };
 
-// цель в здании - ищем ближайшую к ней свободную клетку, обходя кольца вокруг
+const nearestFreeInRing = (grid, center, radius) => {
+  let nearest = null;
+  let bestDistance = Infinity;
+
+  for (const offset of ringOffsets(radius)) {
+    const distance = Math.hypot(offset.x, offset.y);
+    if (distance >= bestDistance) {
+      continue;
+    }
+    const cell = { i: center.i + offset.x, j: center.j + offset.y };
+    if (isFreeCell(grid, cell)) {
+      nearest = cell;
+      bestDistance = distance;
+    }
+  }
+  return nearest;
+};
+
 const nearestFreeCell = (grid, cell) => {
   if (isFreeCell(grid, cell)) {
     return cell;
   }
-  for (let r = 1; r <= MAX_SEARCH_RING; r++) {
-    const ring = [];
-    for (let i = cell.i - r; i <= cell.i + r; i++) {
-      for (let j = cell.j - r; j <= cell.j + r; j++) {
-        if (Math.max(Math.abs(i - cell.i), Math.abs(j - cell.j)) === r && isFreeCell(grid, {
-          i,
-          j
-        })) {
-          ring.push({ i, j });
-        }
-      }
-    }
-    if (ring.length) {
-      const dist = c => Math.hypot(c.i - cell.i, c.j - cell.j);
-      return ring.reduce((best, c) => dist(c) < dist(best) ? c : best);
+  for (let radius = 1; radius <= MAX_SEARCH_RING; radius++) {
+    const nearest = nearestFreeInRing(grid, cell, radius);
+    if (nearest) {
+      return nearest;
     }
   }
   return cell;
 };
 
-// A*: всегда раскрываем клетку с наименьшим f = пройдено (g) + примерно осталось (h)
-// если до цели не дойти, возвращаем путь к самой близкой к ней клетке
-const searchCells = (grid, start, goal, reached) => {
-  const h = c => Math.hypot(c.i - goal.i, c.j - goal.j);
-  const startNode = {
-    ...start,
-    g: 0,
-    h: h(start),
-    parent: null
-  };
-  const open = [startNode];
-  const closed = new Set();
-  let expanded = 0;
-  const bestG = new Map(); // лучший найденный g для клетки, чтобы не класть в очередь худшие пути
-  let closest = startNode;
-  while (open.length && expanded < MAX_NODES) {
-    const node = heapPop(open);
-    const key = keyOf(node.i, node.j);
-    if (closed.has(key)) {
-      continue;
-    }
-    closed.add(key);
-    expanded++;
-    if (node.h < closest.h) {
-      closest = node;
-    }
-    if (reached ? reached(node.parent ? pointOf(grid, node) : grid.from) : node.i === goal.i
-      && node.j === goal.j) {
-      closest = node;
-      break;
-    }
-    NEIGHBORS.forEach(([di, dj]) => {
-      const next = {
-        i: node.i + di,
-        j: node.j + dj
-      };
-      if (closed.has(keyOf(next.i, next.j)) || !isFreeCell(grid, next)) {
-        return;
-      }
-      // по диагонали только если обе соседние клетки свободны, иначе срежем угол здания
-      if (di && dj && (!isFreeCell(grid, {
-        i: node.i + di,
-        j: node.j
-      }) || !isFreeCell(grid, {
-        i: node.i,
-        j: node.j + dj
-      }))) {
-        return;
-      }
-      // между соседними свободными клетками пройти можно всегда; проверяем только первый шаг
-      // от настоящего места персонажа, которое может быть не в центре клетки
-      if (!node.parent && !canWalkStraight(grid, grid.from, pointOf(grid, next))) {
-        return;
-      }
-      const g = node.g + Math.hypot(di, dj);
-      if (g >= (bestG.get(keyOf(next.i, next.j)) ?? Infinity)) {
-        return;
-      }
-      bestG.set(keyOf(next.i, next.j), g);
-      heapPush(open, {
-        ...next,
-        g,
-        h: h(next),
-        parent: node
-      });
-    });
+const cellDistance = (a, b) => Math.hypot(a.i - b.i, a.j - b.j);
+
+const isDiagonalClear = (grid, node, di, dj) => {
+  if (!di || !dj) {
+    return true;
   }
-  const cells = [];
-  for (let node = closest; node; node = node.parent) {
-    cells.unshift(node);
-  }
-  return cells;
+  return isFreeCell(grid, { i: node.i + di, j: node.j })
+    && isFreeCell(grid, { i: node.i, j: node.j + dj });
 };
 
-// из точек по клеткам оставляем только повороты: идем по прямой до самой дальней видимой точки
+const canEnterCell = (grid, node, next, di, dj) => {
+  if (!isFreeCell(grid, next) || !isDiagonalClear(grid, node, di, dj)) {
+    return false;
+  }
+  return node.parent !== null || canWalkStraight(grid, grid.from, pointOf(grid, next));
+};
+
+const expandNeighbors = (search, node) => {
+  const { grid, goal, visited, bestCost, frontier } = search;
+  for (const [di, dj] of NEIGHBORS) {
+    const next = { i: node.i + di, j: node.j + dj };
+    const key = keyOf(next);
+    const cost = node.cost + Math.hypot(di, dj);
+    if (visited.has(key) || cost >= (bestCost.get(key) ?? Infinity)) {
+      continue;
+    }
+    if (!canEnterCell(grid, node, next, di, dj)) {
+      continue;
+    }
+
+    bestCost.set(key, cost);
+    frontier.push({ ...next, cost, estimate: cellDistance(next, goal), parent: node });
+  }
+};
+
+const reachedGoal = (grid, node, goal, reached) => {
+  if (reached) {
+    return reached(node.parent ? pointOf(grid, node) : grid.from);
+  }
+  return node.i === goal.i && node.j === goal.j;
+};
+
+const reconstructPath = lastNode => {
+  const cells = [];
+  for (let node = lastNode; node; node = node.parent) {
+    cells.push(node);
+  }
+  return cells.reverse();
+};
+
+const searchCells = (grid, start, goal, reached) => {
+  const frontier = new PriorityQueue(node => node.cost + node.estimate);
+  const visited = new Set();
+  const search = { grid, goal, frontier, visited, bestCost: new Map() };
+  let closest = { ...start, cost: 0, estimate: cellDistance(start, goal), parent: null };
+  frontier.push(closest);
+
+  while (frontier.size && visited.size < MAX_EXPANDED_CELLS) {
+    const node = frontier.pop();
+    const key = keyOf(node);
+    if (visited.has(key)) {
+      continue;
+    }
+    visited.add(key);
+
+    if (reachedGoal(grid, node, goal, reached)) {
+      return reconstructPath(node);
+    }
+    if (node.estimate < closest.estimate) {
+      closest = node;
+    }
+    expandNeighbors(search, node);
+  }
+
+  return reconstructPath(closest);
+};
+
 const smoothPath = (grid, points) => {
   const result = [];
   let i = 0;
@@ -225,60 +191,69 @@ const smoothPath = (grid, points) => {
   return result;
 };
 
-// путь персонажа от from к to в обход объектов: список точек, по которым идти
-// цель в здании - идем к ближайшей свободной клетке, цель недостижима - подходим как можно ближе
 export const findPath = (map, entities, from, to, radius, reached) => {
   const grid = createGrid(map, entities, radius, from, to);
   if (canWalkStraight(grid, from, to)) {
     return [to];
   }
   const target = cellOf(grid, to);
-  const cells = searchCells(grid, cellOf(grid, from), reached ? target : nearestFreeCell(grid,
-    target), reached);
+  const goal = reached ? target : nearestFreeCell(grid, target);
+  const cells = searchCells(grid, cellOf(grid, from), goal, reached);
   const points = cells.slice(1).map(cell => pointOf(grid, cell));
   return smoothPath(grid, [from, ...points]);
 };
 
-// маршрут текущего приказа: очередь приказов хранится отдельно от точек обхода
 export const routeUnit = (map, entities, unit, to, groupIds = [], reached) => {
-  const obstacles = entities.filter(entity => !groupIds.includes(entity.id)
-    || entity.id === unit.id);
+  const group = new Set(groupIds);
+  const obstacles = entities.filter(entity => !group.has(entity.id) || entity.id === unit.id);
   const path = findPath(map, obstacles, unit, to, typeOf(unit).size / 2, reached);
   unit.target = path[0] ?? null;
   unit.path = path.slice(1);
   unit.routeGoal = { x: to.x, y: to.y };
-  unit.repathDelay = path.length ? 0 : REPATH_DELAY;
+  unit.repathDelay = path.length ? 0 : REPATH_DELAY_SECONDS;
 };
 
-// движение для обычного приказа и погони: местность и столкновения проверяются одинаково
-// возвращаем неиспользованное время, если дошли до конца маршрута
+const rerouteAroundObstacle = (map, entities, unit) => {
+  if (unit.repathDelay > 0) {
+    return;
+  }
+
+  unit.repathDelay = REPATH_DELAY_SECONDS;
+  const destination = unit.path.at(-1) ?? unit.target;
+  const obstacles = entities.filter(entity => entity.hp > 0);
+  const path = findPath(map, obstacles, unit, destination, typeOf(unit).size / 2);
+  const lastPoint = path.at(-1);
+
+  if (lastPoint && distance(lastPoint, destination) < 1e-9) {
+    unit.target = path[0];
+    unit.path = path.slice(1);
+  }
+};
+
+const canAdvance = (map, entities, unit, next) => {
+  const type = typeOf(unit);
+  const clear = entities.every(entity =>
+    entity.id === unit.id || entity.hp <= 0 ||
+    isSegmentClear(unit, next, type.size / 2, entity, type)
+  );
+  return clear && canUseUnitTerrain(map, entities, type, next);
+};
+
 export const advanceUnit = (map, entities, unit, dt) => {
   unit.repathDelay = Math.max(0, unit.repathDelay - dt);
   let remaining = dt;
+
   while (unit.target && remaining > 0) {
-    const distance = Math.hypot(unit.target.x - unit.x, unit.target.y - unit.y);
     const next = stepToTarget(unit, remaining);
-    const type = typeOf(unit);
-    const clear = entities.every(entity => entity.id === unit.id || entity.hp <= 0
-      || isSegmentClear(unit, next, type.size / 2, entity, type));
-    if (clear && canUseUnitTerrain(map, entities, type, next)) {
-      Object.assign(unit, next);
-      remaining = Math.max(0, remaining - distance / type.speed);
-    } else {
-      if (!unit.repathDelay) {
-        unit.repathDelay = REPATH_DELAY;
-        const finish = unit.path[unit.path.length - 1] ?? unit.target;
-        const path = findPath(map, entities.filter(entity => entity.hp > 0), unit, finish,
-          type.size / 2);
-        const last = path[path.length - 1];
-        // неполный обход не заменяет цель: в плотной группе ждем, пока соседи пройдут
-        if (last && Math.hypot(last.x - finish.x, last.y - finish.y) < 1e-9) {
-          unit.target = path[0];
-          unit.path = path.slice(1);
-        }
-      }
+    if (!canAdvance(map, entities, unit, next)) {
+      rerouteAroundObstacle(map, entities, unit);
       return 0;
     }
+
+    const travelTime = distance(unit, unit.target) / typeOf(unit).speed;
+    Object.assign(unit, next);
+    remaining = Math.max(0, remaining - travelTime);
   }
+
   return remaining;
 };

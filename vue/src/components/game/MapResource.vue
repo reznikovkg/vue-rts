@@ -33,6 +33,7 @@ const props = defineProps({
   resource: { type: Object, required: true },
   actions: { type: Object, required: true }
 });
+
 const store = useStore();
 const type = computed(() => typeOf(props.resource));
 const selected = computed(() => store.getters['game/isSelected'](props.resource.id));

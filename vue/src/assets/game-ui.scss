@@ -1,50 +1,68 @@
-// общий вид игровых панелей: холодный сине-серый камень, серебряная рамка, лунный свет
-// подключается в компонентах: @use '@/assets/game-ui' as ui;
-
-$text: #e3e9ee;
-$muted: #97a5b0;
-$silver: #c9d6e0;
-$border: #4f5e69;
-$accent: #7fd1c1;
-$danger: #c8584f;
+$text: #edf2f4;
+$muted: #aabecb;
+$silver: #efd39f;
+$border: #354d60;
+$accent: #82dbca;
+$danger: #cf665d;
 
 @mixin panel {
-  border: 2px solid $border;
-  border-radius: 6px;
-  background: linear-gradient(180deg, #232c33 0%, #161c21 100%);
-  box-shadow:
-    inset 0 0 0 1px #0b0f12,
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 6px 22px rgba(0, 0, 0, 0.55);
+  border: 1px solid $border;
+  border-radius: 9px;
+  background: linear-gradient(165deg, #162a3afc, #0d1c2afc);
+  box-shadow: inset 0 1px #ffffff0a, 0 5px 16px #030c1666;
   color: $text;
-  font-size: 12px;
+  font-size: 14px;
+  line-height: 1.4;
 }
 
 @mixin title {
   color: $silver;
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 11px;
+  font-size: 17px;
   font-weight: bold;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  text-shadow: 0 1px 0 #000;
+  letter-spacing: .02em;
 }
 
 @mixin button {
-  padding: 4px 7px;
-  border: 1px solid #5d6d79;
-  border-radius: 4px;
-  background: linear-gradient(180deg, #34414b 0%, #232d35 100%);
+  padding: 7px 10px;
+  border: 1px solid #435c70;
+  border-radius: 5px;
+  background: #20394c;
   color: $text;
   font: inherit;
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    background: linear-gradient(180deg, #415160 0%, #2c3843 100%);
+    background: #2a485e;
+    border-color: #9cabb0;
   }
-
   &:disabled {
-    opacity: 0.45;
+    opacity: .48;
     cursor: default;
   }
+}
+
+@mixin control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+}
+
+@mixin primary {
+  min-height: 42px;
+  min-width: 145px;
+  padding: 9px 14px;
+  color: #1d1b14;
+  font-weight: 600;
+  background: linear-gradient(#f6d697, #d7a45c);
+  border: 1px solid #ffe4a3;
+  border-radius: 6px;
+
+  &:hover { filter: brightness(1.09); }
 }

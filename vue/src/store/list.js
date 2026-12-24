@@ -1,22 +1,18 @@
 export default {
   namespaced: true,
-  state: () => {
-    return {
-      list: [1, 2, 3]
-    };
-  },
+  state: () => ({ list: [1, 2, 3] }),
+
   getters: {
     getList: state => state.list
   },
+
   mutations: {
-    SET_LIST: (state, payload) => {
-      state.list = payload;
+    SET_LIST(state, items) {
+      state.list = items;
     }
   },
+
   actions: {
-    setList: (store, payload) => {
-      store.commit('SET_LIST', payload);
-      // store.dispatch('list/setList', null, { root: true })
-    }
+    setList: ({ commit }, items) => commit('SET_LIST', items)
   }
 };

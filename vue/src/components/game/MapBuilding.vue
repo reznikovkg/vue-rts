@@ -1,5 +1,4 @@
 <template>
-  <!-- у каждого здания своя форма из граней: стены, крыши, окна; флаг цвета клана -->
   <g
     class="map-building"
     :class="classes"
@@ -21,7 +20,7 @@
       <line v-bind="look.flag.pole" class="map-building__pole" />
       <polygon :points="look.flag.cloth" class="map-building__flag" />
     </template>
-    <!-- дым из трубы, при повреждениях - черный дым и огонь -->
+
     <circle
       v-for="puff in smoke"
       :key="puff.key"
@@ -41,14 +40,16 @@ import { useStore } from 'vuex';
 import { BUILDING_TYPES, isBuilt } from '@/game/entities';
 import { colorOf } from '@/game/groups';
 import { shipyardLayout, toBox } from '@/game/placement';
-import { buildingLook, buildingTop, materialOf, rectOf } from '@/game/visuals';
+import { rectOf } from '@/game/visuals';
+import { buildingLook, buildingTop, materialOf } from '@/game/building-models';
 
-const PUFFS = 3; // клубов дыма одновременно
+const PUFFS = 3;
 
 const props = defineProps({
   building: { type: Object, required: true },
   actions: { type: Object, required: true }
 });
+
 const store = useStore();
 const type = computed(() => BUILDING_TYPES[props.building.type]);
 const group = computed(() => store.getters['game/getGroup'](props.building.groupId));
@@ -58,7 +59,6 @@ const layout = computed(() => props.building.type === 'shipyard'
   ? shipyardLayout(props.building) : null);
 const health = computed(() => props.building.hp / type.value.maxHp);
 
-// цвет клана уходит в css-переменную: им красятся крыши и флаг
 const colorStyle = computed(() => ({
   '--color': colorOf(group.value)
 }));
@@ -71,13 +71,13 @@ const look = computed(() => {
   const parts = layout.value ? layout.value.parts : [toBox(x, y, type.value.size)];
   return buildingLook(props.building, type.value.height, parts);
 });
+
 const faces = computed(() => look.value.faces.map(face => ({
   points: face.points,
   class: `map-building__${face.part}`
 })));
 const dock = computed(() => layout.value && rectOf(layout.value.dock));
 
-// клубы с разной задержкой, чтобы шли друг за другом
 const puffsAt = (point, r, className) => Array.from({ length: PUFFS }, (_, index) => ({
   key: `${className}${index}`,
   cx: point.x,
@@ -89,7 +89,6 @@ const puffsAt = (point, r, className) => Array.from({ length: PUFFS }, (_, index
   }
 }));
 
-// над серединой здания: туда идет дым и огонь от повреждений
 const roofPoint = computed(() => {
   const lift = buildingTop(props.building, type.value.height) * 0.7;
   return {
@@ -97,6 +96,7 @@ const roofPoint = computed(() => {
     y: props.building.y - lift
   };
 });
+
 const smoke = computed(() => {
   if (!built.value) {
     return [];
@@ -106,6 +106,7 @@ const smoke = computed(() => {
   }
   return look.value.chimney ? puffsAt(look.value.chimney, 0.3, 'map-building__smoke') : [];
 });
+
 const fire = computed(() => built.value
   && health.value < 0.25 ? puffsAt(roofPoint.value, 0.35, 'map-building__fire') : []);
 const onSelect = () => props.actions.select(props.building.id);
@@ -115,7 +116,6 @@ const onToggle = () => props.actions.toggleSelected(props.building.id);
 <style scoped lang="scss">
 @use 'sass:list';
 
-// материал стен: дерево, камень или земля; левая стена светлее правой
 $materials: (
   wood: (#7a5a3c, #5a412b),
   stone: (#8a8f96, #63676d),
@@ -146,7 +146,7 @@ $materials: (
   &__wall-right {
     fill: var(--wall-right);
   }
-  // крыши в цвете клана, приглушенные, чтобы не спорить с флагом
+
   &__roof {
     fill: color-mix(in srgb, var(--color) 65%, #1a1a1a);
   }
@@ -168,7 +168,7 @@ $materials: (
   &__door {
     fill: #1c140d;
   }
-  // теплые окна слегка мерцают
+
   &__window {
     fill: #ffcf6b;
     animation: window 3s ease-in-out infinite alternate;
@@ -201,7 +201,6 @@ $materials: (
     transform-origin: center;
   }
 
-  // дым поднимается: вверх на экране - это минус по обеим осям мира
   &__smoke {
     fill: rgba(215, 222, 228, 0.7);
     stroke: none;

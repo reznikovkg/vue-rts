@@ -1,7 +1,12 @@
-// Разреженная симметричная таблица: отсутствие записи означает соперничество.
 export const RELATIONS = { ALLY: 'ally', ENEMY: 'enemy', OWN: 'own' };
-export const relationKey = (a, b) => JSON.stringify([a, b].sort());
-export const relationOf = (relations, a, b) => a === b ? RELATIONS.OWN : relations?.[relationKey(a,
-  b)] ?? RELATIONS.ENEMY;
-export const areEnemies = (relations, a, b) => !!a && !!b
-  && relationOf(relations, a, b) === RELATIONS.ENEMY;
+export const relationKey = (first, second) => JSON.stringify([first, second].sort());
+
+export const relationOf = (relations, first, second) => {
+  if (first === second) {
+    return RELATIONS.OWN;
+  }
+  return relations?.[relationKey(first, second)] ?? RELATIONS.ENEMY;
+};
+
+export const areEnemies = (relations, first, second) =>
+  Boolean(first && second) && relationOf(relations, first, second) === RELATIONS.ENEMY;

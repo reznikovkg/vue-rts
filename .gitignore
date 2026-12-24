@@ -1,10 +1,8 @@
 .DS_Store
 
-# local env files
 .env.local
 .env.*.local
 
-# Editor directories and files
 .idea
 .vscode
 *.suo
@@ -12,3 +10,5 @@
 *.njsproj
 *.sln
 *.sw?
+
+/BattleOfClans.html

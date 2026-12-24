@@ -1,54 +1,32 @@
 <template>
   <div class="build-panel">
-    <div class="build-panel__title">Стройка</div>
-    <select
-      :value="buildGroupId"
-      class="build-panel__group"
-      aria-label="Клан для строительства"
-      @change="onGroupChange"
+    <button
+      v-for="item in items"
+      :key="item.key"
+      class="building"
+      :disabled="finished || !item.affordable"
+      :title="item.affordable ? item.name : 'Недостаточно ресурсов'"
+      @click="actions.startPlacement(item.key)"
     >
-      <option
-        v-for="group in groups"
-        :key="group.id"
-        :value="group.id"
-      >{{ group.name }}</option>
-    </select>
-    <!-- кнопки по разделам: здания и лодки; повторное нажатие отменяет стройку -->
-    <template v-for="section in sections" :key="section.title">
-      <div class="build-panel__title">{{ section.title }}</div>
-      <button
-        v-for="item in section.items"
-        :key="item.key"
-        type="button"
-        class="build-panel__item"
-        :class="item.classes"
-        :style="item.style"
-        :disabled="finished || !item.affordable"
-        :title="item.cost"
-        @click="onBuildClick(item.key)"
-      >
-        <!-- значок цвета выбранного клана: кубик здания или корпус лодки -->
-        <svg class="build-panel__icon" viewBox="0 0 20 20">
-          <polygon
-            v-if="item.ship"
-            points="1,10 5,6 15,6 19,10 15,14 5,14"
-            class="build-panel__icon-roof"
-          />
-          <template v-else>
-            <polygon points="2,7 10,11 10,18 2,14" class="build-panel__icon-left" />
-            <polygon points="18,7 10,11 10,18 18,14" class="build-panel__icon-right" />
-            <polygon points="10,3 18,7 10,11 2,7" class="build-panel__icon-roof" />
-          </template>
-        </svg>
-        <span class="build-panel__name">{{ item.name }}</span>
-        <span class="build-panel__size">{{ item.size }}</span>
-        <small class="build-panel__cost">{{ item.cost }}</small>
-      </button>
-    </template>
-    <div class="build-panel__hint">
-      <template v-if="placement">ЛКМ - поставить<br>Shift + ЛКМ - еще одно<br>ПКМ / Esc - отмена</template>
-      <template v-else>Выберите здание</template>
-    </div>
+      <svg :viewBox="item.viewBox" width="56" height="52" aria-hidden="true">
+        <g transform="matrix(1 .5 -1 .5 0 0)">
+          <MapBuilding :building="item.preview" :actions="actions" />
+        </g>
+      </svg>
+      <span class="building__info">
+        <span>{{ item.name }} <small>{{ item.size }} × {{ item.size }}</small></span>
+        <span class="building__cost">
+          <span
+            v-for="(cost, resource) in item.cost"
+            :key="resource"
+            :class="{ short: group.resources[resource] < cost }"
+            :title="RESOURCE_TYPES[resource]"
+          >
+            <HudIcon :name="resource" />{{ cost }}
+          </span>
+        </span>
+      </span>
+    </button>
   </div>
 </template>
 
@@ -56,112 +34,64 @@
 import { computed } from 'vue';
 import { useStore } from 'vuex';
 import { BUILDING_TYPES } from '@/game/entities';
-import { BUILDING_COSTS, canAfford, formatCost } from '@/game/economy';
-import { colorOf } from '@/game/groups';
+import { BUILDING_COSTS, RESOURCE_TYPES, canAfford } from '@/game/economy';
+import { buildingTop } from '@/game/building-models';
 import { PHASES } from '@/store/game';
+import MapBuilding from './MapBuilding.vue';
+import HudIcon from './HudIcon.vue';
 
-const props = defineProps({
-  actions: { type: Object, required: true }
-});
+defineProps({ actions: { type: Object, required: true } });
 const store = useStore();
-const groups = computed(() => store.state.game.groups);
-const buildGroupId = computed(() => store.state.game.buildGroupId);
-const buildGroup = computed(() => store.getters['game/getGroup'](buildGroupId.value));
+const group = computed(() => store.getters['game/getGroup'](store.state.game.buildGroupId));
 const finished = computed(() => store.state.game.phase === PHASES.FINISHED);
-const placement = computed(() => store.getters['game/getPlacement']);
-const toItem = (key, type) => ({
-  key,
-  name: type.name,
-  cost: formatCost(BUILDING_COSTS[key]),
-  affordable: canAfford(buildGroup.value?.resources, BUILDING_COSTS[key]),
-  ship: !!type.ship,
-  size: type.ship ? type.size : `${type.size}×${type.size}`,
-  classes: {
-    'build-panel__item--active': placement.value?.type === key
-  },
-  style: {
-    '--color': colorOf(buildGroup.value)
-  }
-});
-const sections = computed(() => [{
-  title: 'Здания',
-  items: Object.entries(BUILDING_TYPES).map(([key, type]) => toItem(key, type))
-}]);
-const onGroupChange = e => store.dispatch('game/setBuildGroup', e.target.value);
-const onBuildClick = key => props.actions.startPlacement(key);
+
+const items = computed(() => Object.entries(BUILDING_TYPES).map(([key, type]) => {
+  const preview = {
+    id: 'preview-' + key,
+    type: key,
+    groupId: group.value.id,
+    direction: 'east',
+    x: 0,
+    y: 0,
+    hp: type.maxHp
+  };
+  const radius = type.size + .4;
+  const top = buildingTop(preview, type.height) + radius / 2;
+  return {
+    key,
+    name: type.name,
+    size: type.size,
+    cost: BUILDING_COSTS[key],
+    affordable: canAfford(group.value.resources, BUILDING_COSTS[key]),
+    preview,
+    viewBox: `${-radius} ${-top} ${radius * 2} ${top + radius / 2}`
+  };
+}));
 </script>
 
 <style scoped lang="scss">
 @use '@/assets/game-ui' as ui;
-
-.build-panel {
-  @include ui.panel;
+.build-panel { display: grid; gap: 7px; }
+.building {
+  @include ui.button;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 140px;
-  padding: 7px;
-
-  &__cost {
-    flex-basis: 100%;
-    font-size: 10px;
-    text-align: left;
-  }
-  &__title {
-    @include ui.title;
-    margin-top: 4px;
-  }
-
-  &__group {
-    @include ui.button;
-  }
-  &__item {
-    flex-wrap: wrap;
-    @include ui.button;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    text-align: left;
-
-    &--active {
-      border-color: ui.$accent;
-      box-shadow: 0 0 0 1px ui.$accent, 0 0 10px rgba(127, 209, 193, 0.45);
-    }
-  }
-
-  &__icon {
-    flex-shrink: 0;
-    width: 16px;
-    height: 16px;
-
-    polygon {
-      stroke: rgba(0, 0, 0, 0.6);
-      stroke-width: 0.8;
-    }
-  }
-
-  &__icon-left {
-    fill: color-mix(in srgb, var(--color), #000 22%);
-  }
-  &__icon-right {
-    fill: color-mix(in srgb, var(--color), #000 42%);
-  }
-  &__icon-roof {
-    fill: color-mix(in srgb, var(--color), #fff 12%);
-  }
-  &__name {
-    flex: 1;
-  }
-  &__size {
-    color: ui.$muted;
-    font-size: 12px;
-  }
-
-  &__hint {
-    margin-top: 4px;
-    color: ui.$muted;
-    font-size: 12px;
-    line-height: 1.4;
-  }
+  gap: 14px;
+  align-items: center;
+  text-align: left;
+  padding: 6px 12px;
 }
+.building > svg { pointer-events: none; }
+.building__info { display: grid; flex: 1; gap: 4px; font-size: 15px; }
+small { float: right; color: ui.$muted; }
+.building__cost, .building__cost span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: ui.$silver;
+}
+.building__cost span { gap: 3px; }
+.building__cost svg { width: 15px; height: 15px; }
+.building__cost .short { color: #ff887c; }
+.building:disabled { opacity: .68; }
 </style>

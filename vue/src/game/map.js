@@ -1,18 +1,5 @@
-// игровое поле, координаты в клетках, (0, 0) это центр карты
-// поле задается многоугольником, поэтому размер и форма могут быть любыми
+import { boundsOf } from './geometry.js';
 
-const toBounds = outline => {
-  const xs = outline.map(p => p.x);
-  const ys = outline.map(p => p.y);
-  return {
-    minX: Math.min(...xs),
-    minY: Math.min(...ys),
-    maxX: Math.max(...xs),
-    maxY: Math.max(...ys)
-  };
-};
-
-// лес и горы непроходимы: в них не стоят ни сухопутные, ни водные (тип клетки не совпадает ни с чьим)
 export const TERRAIN_TYPES = {
   LAND: 'land',
   WATER: 'water',
@@ -20,185 +7,192 @@ export const TERRAIN_TYPES = {
   MOUNTAIN: 'mountain'
 };
 
-// тип клетки по умолчанию - суша, остальные клетки храним отдельно
-export const createMap = (outline, terrain = {}) => ({
+export const MIN_MAP_SIZE = 16;
+export const MAX_MAP_SIZE = 160;
+export const DEFAULT_MAP_SIZE = 120;
+
+const MIN_SIZE_WITH_RIVER = 20;
+const RIVER_END = 26;
+const TERRAIN_EDGE_VARIATION = 1.5;
+
+const MOUNTAINS = [
+  { x: -0.88, y: -0.68, radius: 0.13 },
+  { x: -0.68, y: -0.88, radius: 0.13 },
+  { x: -0.86, y: -0.86, radius: 0.12 },
+  { x: 0.87, y: 0.13, radius: 0.08 }
+];
+
+const GROVES = [
+  { x: -0.67, y: -0.53, radius: 0.1 },
+  { x: -0.67, y: 0.25, radius: 0.1 },
+  { x: -0.17, y: -0.67, radius: 0.1 },
+  { x: 0.67, y: 0.42, radius: 0.13 },
+  { x: -0.42, y: 0.67, radius: 0.12 },
+  { x: 0.75, y: -0.5, radius: 0.1 },
+  { x: 0.08, y: 0.6, radius: 0.08 },
+  { x: -0.85, y: -0.08, radius: 0.08 }
+];
+
+export const validMapSize = size =>
+  Number.isInteger(size) && size >= MIN_MAP_SIZE && size <= MAX_MAP_SIZE;
+
+export const createMap = (outline, terrain = {}) => Object.freeze({
   outline,
-  bounds: toBounds(outline),
+  bounds: boundsOf(outline),
   terrain
 });
 
-// горный хребет в дальнем углу карты и скала на востоке: центр и радиус в долях половины карты
-const MOUNTAINS = [{
-  x: -0.88,
-  y: -0.68,
-  r: 0.13
-}, {
-  x: -0.68,
-  y: -0.88,
-  r: 0.13
-}, {
-  x: -0.86,
-  y: -0.86,
-  r: 0.12
-}, { x: 0.87, y: 0.13, r: 0.08 }];
-
-// рощи: центр и радиус в долях половины карты, края рваные
-const GROVES = [{
-  x: -0.67,
-  y: -0.53,
-  r: 0.1
-}, {
-  x: -0.67,
-  y: 0.25,
-  r: 0.1
-}, {
-  x: -0.17,
-  y: -0.67,
-  r: 0.1
-}, { x: 0.67, y: 0.42, r: 0.13 }, {
-  x: -0.42,
-  y: 0.67,
-  r: 0.12
-}, {
-  x: 0.75,
-  y: -0.5,
-  r: 0.1
-}, { x: 0.08, y: 0.6, r: 0.08 }, {
-  x: -0.85,
-  y: -0.08,
-  r: 0.08
-}];
-
-// квадрат с центром в (0, 0), в изометрии выглядит как ромб
-// вода: одна извилистая река от северного края; у середины разливается в плес
-// с коротким ровным западным берегом (там удобно ставить верфь), на юге мелеет ручьем и сходит на нет
-const smooth = t => {
-  const k = Math.min(1, Math.max(0, t));
-  return k * k * (3 - 2 * k);
+const squareOutline = size => {
+  const min = -Math.floor(size / 2);
+  const max = min + size;
+  return [
+    { x: min, y: min },
+    { x: max, y: min },
+    { x: max, y: max },
+    { x: min, y: max }
+  ];
 };
-const mix = (a, b, t) => a + (b - a) * t;
-export const validMapSize = size => Number.isInteger(size) && size >= 16 && size <= 160;
 
 export const createEmptySquareMap = (size, terrain = {}) => {
   if (!validMapSize(size)) {
-    throw new Error('Размер карты: целое число от 16 до 160');
+    throw new Error(`Размер карты: целое число от ${MIN_MAP_SIZE} до ${MAX_MAP_SIZE}`);
   }
-  const min = -Math.floor(size / 2);
-  const max = min + size;
-  return createMap([{ x: min, y: min }, { x: max, y: min }, { x: max, y: max }, { x: min, y: max }], { ...terrain });
+  return createMap(squareOutline(size), { ...terrain });
+};
+
+const blendBanks = (start, end, progress) => {
+  const fraction = Math.min(1, Math.max(0, progress));
+  const weight = fraction * fraction * (3 - 2 * fraction);
+  return start.map((value, index) => value + (end[index] - value) * weight);
+};
+
+const riverBanks = y => {
+  const lake = [10, 23 + 2 * Math.sin(y / 4)];
+  if (y < -9) {
+    const center = 23 + 7 * Math.sin((y + 10) / 9);
+    const halfWidth = 2.6 + 0.6 * Math.sin(y / 5);
+    return blendBanks([center - halfWidth, center + halfWidth], lake, (y + 22) / 13);
+  }
+  if (y <= 4) {
+    return lake;
+  }
+  const center = 19 + 4 * Math.sin((y - 6) / 6);
+  const halfWidth = 2.6 - 1.6 * (y - 6) / 20;
+  return blendBanks(lake, [center - halfWidth, center + halfWidth], (y - 4) / 10);
+};
+
+const paintRiver = (terrain, bounds, scale) => {
+  for (let y = bounds.minY; y < RIVER_END * scale; y++) {
+    const [left, right] = riverBanks(y / scale);
+    const start = Math.max(bounds.minX, Math.floor(left * scale));
+    const end = Math.min(bounds.maxX, Math.ceil(right * scale));
+    for (let x = start; x < end; x++) {
+      terrain[`${x},${y}`] = TERRAIN_TYPES.WATER;
+    }
+  }
+};
+
+const paintRegion = (terrain, bounds, region, type, index) => {
+  const halfSize = (bounds.maxX - bounds.minX) / 2;
+  const centerX = region.x * halfSize;
+  const centerY = region.y * halfSize;
+  const radius = region.radius * halfSize;
+  const reach = radius + Math.ceil(TERRAIN_EDGE_VARIATION);
+  const startX = Math.max(bounds.minX, Math.floor(centerX - reach));
+  const startY = Math.max(bounds.minY, Math.floor(centerY - reach));
+  const endX = Math.min(bounds.maxX - 1, centerX + reach);
+  const endY = Math.min(bounds.maxY - 1, centerY + reach);
+
+  for (let x = startX; x <= endX; x++) {
+    for (let y = startY; y <= endY; y++) {
+      const key = `${x},${y}`;
+      const angle = Math.atan2(y - centerY, x - centerX);
+      const edge = radius + TERRAIN_EDGE_VARIATION * Math.sin(angle * 3 + index);
+      const distance = Math.hypot(x + 0.5 - centerX, y + 0.5 - centerY);
+      if (!terrain[key] && distance < edge) {
+        terrain[key] = type;
+      }
+    }
+  }
 };
 
 export const createSquareMap = size => {
   if (!Number.isInteger(size) || size < 1) {
     throw new Error('Некорректный размер карты');
   }
-  // На маленькой карте река и горы могут не оставить места двум стартовым базам.
-  if (size >= 16 && size < 20) {
+  if (size >= MIN_MAP_SIZE && size < MIN_SIZE_WITH_RIVER) {
     return createEmptySquareMap(size);
   }
-  const h = size / 2;
-  const min = -Math.floor(h);
-  const max = min + size;
-  const u = size / 120; // все размеры ниже придуманы для карты 120 x 120
+
+  const outline = squareOutline(size);
+  const bounds = boundsOf(outline);
   const terrain = {};
-  const fill = (y, from, to) => {
-    for (let x = Math.floor(from); x < Math.ceil(to); x++) {
-      terrain[`${x},${y}`] = TERRAIN_TYPES.WATER;
-    }
-  };
-
-  // берега реки на строке y: север - петли, середина - плес, юг - ручей сужается
-  const north = y => {
-    const center = 23 + 7 * Math.sin((y + 10) / 9);
-    const half = 2.6 + 0.6 * Math.sin(y / 5);
-    return [center - half, center + half];
-  };
-  const middle = y => [10, 23 + 2 * Math.sin(y / 4)];
-  const south = y => {
-    const center = 19 + 4 * Math.sin((y - 6) / 6);
-    const half = 2.6 - 1.6 * (y - 6) / 20;
-    return [center - half, center + half];
-  };
-  const banks = y => {
-    if (y < -9) {
-      const t = smooth((y + 22) / 13); // от y = -22 река плавно разливается к плесу
-      return north(y).map((value, i) => mix(value, middle(y)[i], t));
-    }
-    if (y <= 4) {
-      return middle(y);
-    }
-    const t = smooth((y - 4) / 10); // после y = 4 плес сужается в ручей
-    return middle(y).map((value, i) => mix(value, south(y)[i], t));
-  };
-  for (let y = min; y < 26 * u; y++) {
-    const [from, to] = banks(y / u);
-    fill(y, from * u, to * u);
-  }
-
-  // горы и рощи пятнами на суше, края неровные за счет синуса по углу
-  const blobs = (list, type) => list.forEach((blob, index) => {
-    const cx = blob.x * h;
-    const cy = blob.y * h;
-    const r = blob.r * h;
-    for (let x = Math.floor(cx - r - 2); x <= cx + r + 2; x++) {
-      for (let y = Math.floor(cy - r - 2); y <= cy + r + 2; y++) {
-        const edge = r + 1.5 * Math.sin(Math.atan2(y - cy, x - cx) * 3 + index);
-        if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) < edge && !terrain[`${x},${y}`]) {
-          terrain[`${x},${y}`] = type;
-        }
-      }
-    }
-  });
-  blobs(MOUNTAINS, TERRAIN_TYPES.MOUNTAIN);
-  blobs(GROVES, TERRAIN_TYPES.FOREST);
-  for (const key of Object.keys(terrain)) {
-    const [x, y] = key.split(',').map(Number);
-    if (x < min || x >= max || y < min || y >= max) {
-      delete terrain[key];
-    }
-  }
-  return createMap([{ x: min, y: min }, { x: max, y: min }, { x: max, y: max }, { x: min, y: max }], terrain);
+  paintRiver(terrain, bounds, size / DEFAULT_MAP_SIZE);
+  MOUNTAINS.forEach((region, index) => paintRegion(terrain, bounds, region, TERRAIN_TYPES.MOUNTAIN, index));
+  GROVES.forEach((region, index) => paintRegion(terrain, bounds, region, TERRAIN_TYPES.FOREST, index));
+  return createMap(outline, terrain);
 };
 
-// точка внутри многоугольника: луч вправо, нечетное число пересечений с границей - внутри
-export const containsPoint = (map, p) => {
-  const pts = map.outline;
+const rayCrossesEdge = (point, start, end) => {
+  if ((start.y > point.y) === (end.y > point.y)) {
+    return false;
+  }
+  const crossingX = (end.x - start.x) * (point.y - start.y) / (end.y - start.y) + start.x;
+  return point.x < crossingX;
+};
+
+export const containsPoint = ({ outline }, point) => {
   let inside = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const a = pts[i];
-    const b = pts[j];
-    if (a.y > p.y !== b.y > p.y && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) {
+  let previous = outline.at(-1);
+  for (const vertex of outline) {
+    if (rayCrossesEdge(point, vertex, previous)) {
       inside = !inside;
     }
+    previous = vertex;
   }
   return inside;
 };
 
-// все клетки одной местности одним path: каждая клетка - квадрат 1 x 1
-export const terrainPath = (map, type) => Object.entries(map.terrain).filter(([,
-  cellType]) => cellType === type).map(([cell]) => {
-  const [x, y] = cell.split(',').map(Number);
-  return `M${x} ${y}h1v1h-1Z`;
-}).join('');
-export const terrainAt = (map, p) => containsPoint(map, p)
-  ? map.terrain[`${Math.floor(p.x)},${Math.floor(p.y)}`] ?? TERRAIN_TYPES.LAND : null;
+export const terrainPath = (map, type) => {
+  const cells = [];
+  for (const [key, terrain] of Object.entries(map.terrain)) {
+    if (terrain === type) {
+      const [x, y] = key.split(',');
+      cells.push(`M${x} ${y}h1v1h-1Z`);
+    }
+  }
+  return cells.join('');
+};
 
-// проверяем все клетки под персонажем, чтобы он не заходил краем на чужую местность
-export const canStandOnTerrain = (map, p, radius, terrain, areas = []) => {
-  const matches = point => containsPoint(map, point) && (terrainAt(map, point) === terrain
-    || areas.some(box => point.x >= box.minX && point.x < box.maxX && point.y >= box.minY
-    && point.y < box.maxY));
-  for (let x = Math.floor(p.x - radius); x <= Math.floor(p.x + radius); x++) {
-    for (let y = Math.floor(p.y - radius); y <= Math.floor(p.y + radius); y++) {
-      const nearestX = Math.min(x + 1, Math.max(x, p.x));
-      const nearestY = Math.min(y + 1, Math.max(y, p.y));
-      if (Math.hypot(p.x - nearestX, p.y - nearestY) < radius && !matches({
-        x: x + 0.5,
-        y: y + 0.5
-      })) {
+export const terrainAt = (map, point) => {
+  if (!containsPoint(map, point)) {
+    return null;
+  }
+  const key = `${Math.floor(point.x)},${Math.floor(point.y)}`;
+  return map.terrain[key] ?? TERRAIN_TYPES.LAND;
+};
+
+const pointInsideArea = (point, area) =>
+  point.x >= area.minX && point.x < area.maxX && point.y >= area.minY && point.y < area.maxY;
+
+const touchesCell = (center, radius, x, y) => {
+  const nearestX = Math.min(x + 1, Math.max(x, center.x));
+  const nearestY = Math.min(y + 1, Math.max(y, center.y));
+  return Math.hypot(center.x - nearestX, center.y - nearestY) < radius;
+};
+
+export const canStandOnTerrain = (map, center, radius, terrain, areas = []) => {
+  const matches = point => {
+    const ground = terrainAt(map, point);
+    return ground !== null && (ground === terrain || areas.some(area => pointInsideArea(point, area)));
+  };
+
+  for (let x = Math.floor(center.x - radius); x <= Math.floor(center.x + radius); x++) {
+    for (let y = Math.floor(center.y - radius); y <= Math.floor(center.y + radius); y++) {
+      if (touchesCell(center, radius, x, y) && !matches({ x: x + 0.5, y: y + 0.5 })) {
         return false;
       }
     }
   }
-  return matches(p);
+  return matches(center);
 };

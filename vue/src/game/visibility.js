@@ -7,18 +7,8 @@ export const visionRadius = entity =>
 export const cellKey = (x, y) => `${Math.floor(x)},${Math.floor(y)}`;
 export const pointVisible = (view, point) => !!view?.visible?.[cellKey(point.x, point.y)];
 
-const footprintVisible = (view, entity) => {
-  const half = (typeOf(entity)?.size ?? 0) / 2;
-  for (let x = Math.floor(entity.x - half); x <= Math.floor(entity.x + half); x++) {
-    for (let y = Math.floor(entity.y - half); y <= Math.floor(entity.y + half); y++) {
-      if (view?.visible?.[cellKey(x, y)]) return true;
-    }
-  }
-  return false;
-};
-
 export const canObserve = (view, entity, groupId) =>
-  entity.groupId === groupId || footprintVisible(view, entity);
+  entity.groupId === groupId || pointVisible(view, entity);
 
 const cellCenter = (x, y) => ({ x: x + 0.5, y: y + 0.5 });
 
@@ -35,36 +25,54 @@ const reveal = (map, visible, entity) => {
   }
 };
 
-const rememberBuildings = (view, liveEntities, groupId) => {
-  // Обновляем память только там, где сейчас есть обзор.
+const rememberBuildings = (view, buildings, groupId) => {
   for (const [id, building] of Object.entries(view.buildings)) {
-    if (footprintVisible(view, building)) delete view.buildings[id];
+    if (pointVisible(view, building)) {
+      delete view.buildings[id];
+    }
   }
-  for (const entity of liveEntities) {
-    if (isBuilding(entity) && entity.groupId !== groupId && canObserve(view, entity, groupId)) {
+  for (const entity of buildings) {
+    if (entity.groupId !== groupId && canObserve(view, entity, groupId)) {
       view.buildings[entity.id] = { ...entity };
     }
   }
 };
 
+const collectObservers = entities => {
+  const byGroup = new Map();
+  for (const entity of entities) {
+    if (!isUnit(entity) && !isBuilding(entity)) {
+      continue;
+    }
+    if (!byGroup.has(entity.groupId)) {
+      byGroup.set(entity.groupId, []);
+    }
+    byGroup.get(entity.groupId).push(entity);
+  }
+  return byGroup;
+};
+
+const createNationView = (map, observers, previous) => {
+  const visible = {};
+  observers.forEach(entity => reveal(map, visible, entity));
+  const explored = previous?.explored ?? {};
+  const newlyExplored = Object.keys(visible).some(key => !explored[key]);
+  return {
+    visible,
+    explored: newlyExplored ? { ...explored, ...visible } : explored,
+    buildings: { ...previous?.buildings }
+  };
+};
+
 export const updateVisibility = (map, entities, groups, previous = {}) => {
   const liveEntities = entities.filter(entity => entity.hp > 0);
+  const buildings = liveEntities.filter(isBuilding);
+  const observers = collectObservers(liveEntities);
   const result = {};
 
   for (const group of groups) {
-    const old = previous[group.id];
-    const visible = {};
-    const observers = liveEntities.filter(entity =>
-      entity.groupId === group.id && (isUnit(entity) || isBuilding(entity))
-    );
-    observers.forEach(entity => reveal(map, visible, entity));
-
-    const view = {
-      visible,
-      explored: { ...old?.explored, ...visible },
-      buildings: { ...old?.buildings }
-    };
-    rememberBuildings(view, liveEntities, group.id);
+    const view = createNationView(map, observers.get(group.id) ?? [], previous[group.id]);
+    rememberBuildings(view, buildings, group.id);
     result[group.id] = view;
   }
   return result;
@@ -77,36 +85,53 @@ export const rememberedBuildings = (view, entities, groupId) => {
   return Object.values(view?.buildings ?? {}).filter(entity => !visibleIds.has(entity.id));
 };
 
-const fogStatus = (map, view, x, y) => {
-  const key = cellKey(x, y);
-  if (!containsPoint(map, cellCenter(x, y)) || view?.visible?.[key]) return null;
+const rowsByMap = new WeakMap();
+
+const fogRows = map => {
+  if (rowsByMap.has(map)) {
+    return rowsByMap.get(map);
+  }
+  const { minX, minY, maxX, maxY } = map.bounds;
+  const rows = [];
+  for (let y = Math.floor(minY); y < maxY; y++) {
+    const keys = [];
+    for (let x = Math.floor(minX); x < maxX; x++) {
+      keys.push(containsPoint(map, cellCenter(x, y)) ? cellKey(x, y) : null);
+    }
+    rows.push({ y, keys, left: Math.floor(minX) });
+  }
+  rowsByMap.set(map, rows);
+  return rows;
+};
+
+const fogStatus = (view, key) => {
+  if (!key || view?.visible?.[key]) {
+    return null;
+  }
   return view?.explored?.[key] ? 'remembered' : 'unknown';
 };
 
-// Горизонтальные отрезки позволяют обойтись двумя SVG-элементами.
+const appendFogRow = (paths, view, { y, keys, left }) => {
+  let start = 0;
+  let last = null;
+  for (let i = 0; i <= keys.length; i++) {
+    const status = fogStatus(view, keys[i]);
+    if (status === last) {
+      continue;
+    }
+    if (last) {
+      const width = i - start;
+      paths[last] += `M${start + left} ${y}h${width}v1h-${width}Z`;
+    }
+    start = i;
+    last = status;
+  }
+};
+
 export const visibilityPaths = (map, view) => {
   const paths = { unknown: '', remembered: '' };
-  const { minX, minY, maxX, maxY } = map.bounds;
-  const rightEdge = Math.ceil(maxX);
-
-  for (let y = Math.floor(minY); y < Math.ceil(maxY); y++) {
-    let start = Math.floor(minX);
-    let last = null;
-    const flush = end => {
-      if (!last) return;
-      const width = end - start;
-      paths[last] += `M${start} ${y}h${width}v1h-${width}Z`;
-    };
-
-    for (let x = start; x < rightEdge; x++) {
-      const status = fogStatus(map, view, x, y);
-      if (status !== last) {
-        flush(x);
-        start = x;
-        last = status;
-      }
-    }
-    flush(rightEdge);
+  for (const row of fogRows(map)) {
+    appendFogRow(paths, view, row);
   }
   return paths;
 };

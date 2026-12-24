@@ -1,11 +1,18 @@
 <template>
-  <div class="selection-panel">
+  <div v-if="selected.length" class="selection-panel">
+    <button
+      class="dismiss"
+      title="Снять выбор (Esc)"
+      aria-label="Снять выбор"
+      @click="actions.select(null)"
+    >×</button>
     <template v-if="multiple">
       <strong>Выбрано: {{ selected.length }}</strong>
-      <span> — {{ selectedSummary }}</span>
+      <span> · {{ selectedSummary }}</span>
     </template>
     <template v-else-if="entity">
       <div class="selection-panel__heading">
+        <UnitIcon v-if="entityIsUnit" :type="entity.type" :color="group?.color" width="36" height="36" />
         <strong>{{ type.name }}</strong>
         <span class="selection-panel__group" :style="groupStyle">{{ groupName }}</span>
       </div>
@@ -24,7 +31,7 @@
         <span v-if="!entityIsResource">Обзор: <strong>{{ visionRadius(entity) }} кл.</strong></span>
         <span>Клетка: <strong>{{ cell }}</strong></span>
       </div>
-      <!-- недостроенное здание показывает прогресс вместо найма -->
+
       <div v-if="constructing" class="selection-panel__actions">
         <span>Строится: {{ buildPercent }}%</span>
         <div class="selection-panel__progress">
@@ -37,6 +44,7 @@
           :key="spawn.type"
           class="selection-panel__actions"
         >
+          <UnitIcon :type="spawn.type" :color="group?.color" width="32" height="32" />
           <span>Создать: {{ spawn.name }} ({{ spawn.cost }})</span>
           <button
             v-for="count in SPAWN_COUNTS"
@@ -49,7 +57,7 @@
         </div>
       </template>
       <MarketPanel v-if="type.market && !constructing" :key="entity.id" :market="entity" />
-      <div v-if="entityIsUnit" class="selection-panel__actions">
+      <div v-if="entityIsUnit && group?.id === store.state.game.buildGroupId" class="selection-panel__actions">
         <span>{{ orderStatus }} · Команд: {{ orders.length }}</span>
         <button
           v-if="canSelfDestruct"
@@ -61,7 +69,7 @@
         </button>
       </div>
     </template>
-    <!-- выбраны бойцы: на какой клан их отправить, кнопка цвета клана -->
+
     <div v-if="attackOptions.length" class="selection-panel__actions">
       <span>Атаковать клан:</span>
       <button
@@ -73,15 +81,13 @@
         @click="onAttackGroup(option.id)"
       >{{ option.name }}</button>
     </div>
-    <template v-if="emptySelection">
-      <span class="selection-panel__hint">{{ controlsHint }}</span>
-    </template>
   </div>
 </template>
 
 <script setup>
 import { computed } from 'vue';
 import { useStore } from 'vuex';
+import UnitIcon from './UnitIcon.vue';
 import MarketPanel from './MarketPanel.vue';
 import {
   canAttack,
@@ -89,6 +95,7 @@ import {
   isResource,
   isUnit,
   isWorker,
+  recruitableTypes,
   typeOf,
   UNIT_TYPES,
 } from '@/game/entities';
@@ -103,14 +110,12 @@ import { attackRangeOf } from '@/game/combat';
 import { visionRadius } from '@/game/visibility';
 
 const SPAWN_COUNTS = [1, 5, 10];
-const controlsHint = 'ЛКМ — выбрать · рамка — несколько · ПКМ — идти / атаковать · ' +
-  'Shift + ПКМ — в очередь · WASD — камера';
 const props = defineProps({
   actions: { type: Object, required: true }
 });
+
 const store = useStore();
 const selected = computed(() => store.getters['game/getSelected']);
-const emptySelection = computed(() => !selected.value.length);
 const multiple = computed(() => selected.value.length > 1);
 const entity = computed(() => selected.value[0] ?? null);
 const entityIsResource = computed(() => isResource(entity.value));
@@ -130,10 +135,12 @@ const attackLabel = computed(() => {
   const combatType = type.value.attackRange > 1 ? 'Дальний бой' : 'Ближний бой';
   return `${combatType} · Дальность: ${attackRangeOf(entity.value)} кл.`;
 });
+
 const cargoLabel = computed(() => {
   const { amount, type: resourceType } = entity.value.cargo;
   return `${amount} / ${type.value.capacity} ${resourceLabels[resourceType] ?? ''}`;
 });
+
 const group = computed(() => entity.value && store.getters['game/getGroup'](entity.value.groupId));
 const groupName = computed(() => group.value?.name);
 const groupStyle = computed(() => ({
@@ -146,7 +153,6 @@ const finished = computed(() => store.state.game.phase === PHASES.FINISHED);
 const canSelfDestruct = computed(() => entityIsUnit.value && !finished.value);
 const cell = computed(() => `${Math.floor(entity.value.x)}, ${Math.floor(entity.value.y)}`);
 
-// несколько выбранных: сколько каких типов
 const selectedSummary = computed(() => {
   const counts = {};
   selected.value.forEach(item => {
@@ -155,17 +161,15 @@ const selectedSummary = computed(() => {
   });
   return Object.entries(counts).map(([name, count]) => `${name} ×${count}`).join(', ');
 });
+
 const spawnOptions = computed(() => {
-  const spawns = type.value?.spawns;
-  const types = Array.isArray(spawns) ? spawns : spawns ? [spawns] : [];
-  return types.map(spawnType => ({
+  return recruitableTypes(type.value).map(spawnType => ({
     type: spawnType,
     name: UNIT_TYPES[spawnType].name,
     cost: formatCost(UNIT_COSTS[spawnType])
   }));
 });
 
-// выбрано недостроенное здание
 const constructing = computed(() => !!entity.value && !entityIsUnit.value
   && !isBuilt(entity.value));
 const buildPercent = computed(() => constructing.value
@@ -186,24 +190,30 @@ const orderStatus = computed(() => {
   return orders.value[0].type === 'attack' ? 'Атакует противника' : 'Перемещается';
 });
 
-// кланы, которые можно атаковать: живые и не единственный клан всех выбранных бойцов
 const attackOptions = computed(() => {
   const units = selected.value.filter(unit => isUnit(unit) && !isWorker(unit));
   if (!units.length || finished.value) {
     return [];
   }
-  return store.state.game.groups.filter(clan =>
-    store.getters['game/getVisibleEntities'].some(target => target.groupId === clan.id
-    && units.some(unit => canAttack(unit, target, store.state.game.relations)))).map(clan => ({
-    id: clan.id,
-    name: clan.name,
-    style: { borderColor: clan.color, color: clan.color }
-  }));
+  const { groups, relations } = store.state.game;
+  const targets = store.getters['game/getVisibleEntities'];
+  const canBeAttacked = target => units.some(unit => canAttack(unit, target, relations));
+  const enemyIds = new Set(targets.filter(canBeAttacked).map(target => target.groupId));
+
+  return groups
+    .filter(group => enemyIds.has(group.id))
+    .map(({ id, name, color }) => ({
+      id,
+      name,
+      style: { borderColor: color, color }
+    }));
 });
+
 const onAttackGroup = groupId => props.actions.attackGroup({
   groupId,
   visibleOnly: true
 });
+
 const canSpawn = (spawnType, count) => canAfford(group.value?.resources, UNIT_COSTS[spawnType],
   count);
 const onSpawn = (spawnType, count) => props.actions.spawn({
@@ -211,6 +221,7 @@ const onSpawn = (spawnType, count) => props.actions.spawn({
   count,
   type: spawnType
 });
+
 const onSelfDestruct = () => props.actions.selfDestruct(entity.value.id);
 </script>
 
@@ -219,7 +230,20 @@ const onSelfDestruct = () => props.actions.selfDestruct(entity.value.id);
 
 .selection-panel {
   @include ui.panel;
-  padding: 6px 10px;
+  padding: 12px 35px 12px 16px;
+  .dismiss {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    border: 0;
+    background: transparent;
+    font-size: 24px;
+    line-height: 1;
+    color: ui.$muted;
+    cursor: pointer;
+  }
+  .dismiss:hover { color: white; }
+  &__details { font-size: 13px; color: ui.$muted; }
   text-align: center;
 
   strong {
@@ -241,7 +265,7 @@ const onSelfDestruct = () => props.actions.selfDestruct(entity.value.id);
 
     strong {
       @include ui.title;
-      font-size: 13px;
+      font-size: 16px;
     }
   }
 
@@ -276,17 +300,12 @@ const onSelfDestruct = () => props.actions.selfDestruct(entity.value.id);
 
   &__spawn {
     @include ui.button;
-    padding: 3px 8px;
-  }
-
-  &__hint {
-    color: ui.$muted;
-    font-size: 11px;
+    padding: 6px 10px;
   }
 
   &__clan {
     @include ui.button;
-    padding: 3px 8px;
+    padding: 6px 10px;
     font-size: 12px;
   }
 

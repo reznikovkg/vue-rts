@@ -8,9 +8,7 @@
 <script setup>
 import { computed } from 'vue';
 import { useStore } from 'vuex';
-import { visibilityPaths } from '@/game/visibility';
 
 const store = useStore();
-const paths = computed(() => visibilityPaths(store.getters['game/getMap'],
-  store.getters['game/getVisibility']));
+const paths = computed(() => store.getters['game/getFogPaths']);
 </script>

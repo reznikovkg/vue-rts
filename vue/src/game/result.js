@@ -33,12 +33,16 @@ const ongoingResult = () => ({ finished: false, winnerGroupId: null });
 const finishedResult = winnerGroupId => ({ finished: true, winnerGroupId });
 
 const economicResult = (survivors, groups, goldTarget) => {
-  if (!survivors.length) return finishedResult(null);
+  if (!survivors.length) {
+    return finishedResult(null);
+  }
 
   const eligible = groups.filter(group =>
     survivors.includes(group.id) && (group.resources?.gold ?? 0) >= goldTarget
   );
-  if (!eligible.length) return ongoingResult();
+  if (!eligible.length) {
+    return ongoingResult();
+  }
 
   const highest = Math.max(...eligible.map(group => group.resources.gold));
   const winners = eligible.filter(group => group.resources.gold === highest);
@@ -69,7 +73,9 @@ export const getGameResult = (
   if (survivors.length <= 1) {
     return finishedResult(survivors[0] ?? null);
   }
-  if (!areAllied(survivors, relations)) return ongoingResult();
+  if (!areAllied(survivors, relations)) {
+    return ongoingResult();
+  }
 
   return {
     ...finishedResult(survivors[0]),

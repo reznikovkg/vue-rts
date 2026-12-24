@@ -1,23 +1,20 @@
-// Расстановка кланов и подготовка приказов: в бою участвуют все кланы, сколько бы их ни было.
 import { canAttack, createBuilding, createUnit, isBuilding, isUnit } from './entities.js';
 import { addOrders, ORDER_TYPES } from './events.js';
+import { DEFAULT_MAP_SIZE } from './map.js';
 import { createGroups } from './groups.js';
 import { findBuildingSpot } from './placement.js';
 import { findSpawnPoint } from './spawn.js';
 import { createResourceNodes } from './resource-nodes.js';
 
 export const DEFAULT_GROUP_COUNT = 2;
-const BASE_RADIUS = 28; // на таком расстоянии от центра карты кланы ставят базы
+const BASE_RADIUS = 28;
 const START_UNITS = ['slow', 'slow', 'fast'];
 
-// база клана: особняк, хижина рядом и трое бойцов перед особняком
-// кланы расходятся по кругу от центра, угол у каждого свой; занято - берем ближайшее свободное место
 export const createBase = (map, entities, group, index) => {
   const angle = index * 2.4;
-  const near = {
-    x: Math.cos(angle) * Math.min(BASE_RADIUS, (map.bounds.maxX - map.bounds.minX) * (28 / 120)),
-    y: Math.sin(angle) * Math.min(BASE_RADIUS, (map.bounds.maxY - map.bounds.minY) * (28 / 120))
-  };
+  const radiusX = Math.min(BASE_RADIUS, (map.bounds.maxX - map.bounds.minX) * (BASE_RADIUS / DEFAULT_MAP_SIZE));
+  const radiusY = Math.min(BASE_RADIUS, (map.bounds.maxY - map.bounds.minY) * (BASE_RADIUS / DEFAULT_MAP_SIZE));
+  const near = { x: Math.cos(angle) * radiusX, y: Math.sin(angle) * radiusY };
   const castleSpot = findBuildingSpot(map, entities, 'castle', near);
   if (!castleSpot) {
     return [];
@@ -39,28 +36,41 @@ export const createBase = (map, entities, group, index) => {
   return base;
 };
 
-// очередь атак: каждый персонаж по порядку идет на все цели из targets чужих кланов
-// сначала бойцы, потом здания, внутри - ближайшие
+const attackTargets = (unit, targets, relations) => {
+  const distance = target => Math.hypot(target.x - unit.x, target.y - unit.y);
+  return targets
+    .filter(target => canAttack(unit, target, relations))
+    .sort((a, b) => Number(isBuilding(a)) - Number(isBuilding(b)) || distance(a) - distance(b));
+};
+
 export const planAttacks = (events, nextEventId, units, targets, append = true, relations) => {
   let next = { events, nextEventId };
-  units.forEach(unit => {
-    targets.filter(target => canAttack(unit, target, relations)).sort((a, b) => {
-      if (isBuilding(a) !== isBuilding(b)) {
-        return isBuilding(a) ? 1 : -1;
-      }
-      return Math.hypot(a.x - unit.x, a.y - unit.y) - Math.hypot(b.x - unit.x, b.y - unit.y);
-    }).forEach((target, index) => {
-      const first = !append && index === 0; // первый приказ заменяет старую очередь
-      next = addOrders(next.events, next.nextEventId, [unit.id], {
+  for (const unit of units) {
+    const enemies = attackTargets(unit, targets, relations);
+    if (!enemies.length) {
+      continue;
+    }
+    next = addOrders(next.events, next.nextEventId, [unit.id], {
+      type: ORDER_TYPES.ATTACK,
+      targetId: enemies[0].id,
+    }, append);
+    let previous = next.events.at(-1);
+    for (const target of enemies.slice(1)) {
+      const event = {
         type: ORDER_TYPES.ATTACK,
-        targetId: target.id
-      }, !first);
-    });
-  });
+        targetId: target.id,
+        id: next.nextEventId++,
+        unitId: unit.id,
+        nextId: null,
+      };
+      previous.nextId = event.id;
+      next.events.push(event);
+      previous = event;
+    }
+  }
   return next;
 };
 
-// новая партия на groupCount кланов: у каждого база, у каждого бойца цепочка атак по всем чужим
 export const createBattle = (map, groupCount = DEFAULT_GROUP_COUNT) => {
   const groups = createGroups(groupCount);
   const entities = [];

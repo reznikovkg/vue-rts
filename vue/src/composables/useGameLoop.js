@@ -1,6 +1,3 @@
-// игровой цикл: onFrame(dt) перед каждой отрисовкой экрана, dt в секундах
-// dt не больше 0.1, иначе после свернутой вкладки все телепортируются
-
 import { onBeforeUnmount, onMounted } from 'vue';
 
 export const useGameLoop = onFrame => {

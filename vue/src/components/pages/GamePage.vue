@@ -1,385 +1,284 @@
 <template>
-  <div class="game-page">
-    <GameField :actions="actions" />
-    <BuildPanel class="game-page__build" :actions="actions" />
-    <div class="game-page__toolbar">
-      <div class="game-page__header">
-        <div class="game-page__title">Битва кланов</div>
-        <RouterLink class="game-page__exit" :to="{ name: $routes.INDEX }">Выход</RouterLink>
-      </div>
-      <RouterLink
-        class="game-page__exit"
-        :to="{ name: $routes.EDITOR }"
-      >Редактор карты</RouterLink>
-      <div class="game-page__controls">
+  <main class="game-page">
+    <GameHeader @toggle-pause="togglePause" @change-clan="changeClan" />
+
+    <section class="battlefield" aria-label="Карта">
+      <GameField :actions="actions" />
+      <nav class="dock" aria-label="Действия">
         <button
-          type="button"
-          class="game-page__primary"
-          :disabled="finished"
-          @click="togglePause"
-        >{{ pauseLabel }}</button>
-        <button type="button" @click="restart">Заново</button>
-      </div>
-      <div class="game-page__controls">
-        <input
-          v-model.number="mapSize"
-          type="number"
-          min="16"
-          max="160"
-          style="width: 70px"
-          aria-label="Размер карты"
-        />
-        <button
-          type="button"
-          :disabled="!validMapSize(mapSize)"
-          @click="resizeMap"
-        >Новая карта</button>
-      </div>
-      <VictorySettings
-        :value="store.state.game.victory"
-        :disabled="phase !== PHASES.READY"
-        @change="setVictory"
-      />
-      <div class="game-page__info">
-        {{ phaseLabel }} · {{ timeLabel }} <span class="game-page__shortcut">Пробел — пауза</span>
-      </div>
-      <SaveLoadPanel />
-      <div class="game-page__divider"></div>
-      <div class="game-page__header">
-        <div class="game-page__title">Нации (кланы)</div>
-        <button
-          type="button"
-          class="game-page__add"
-          :disabled="finished"
-          @click="addGroup"
-        >+ Нация</button>
-      </div>
-      <!-- кланов может быть сколько угодно: длинный список прокручивается -->
-      <div class="game-page__groups">
-        <div
-          v-for="row in groupRows"
-          :key="row.id"
-          class="game-page__group"
-          :class="row.classes"
+          v-for="(label, key) in tools"
+          :key="key"
+          :aria-pressed="panel === key"
+          :aria-label="label"
+          :title="key === 'build' ? 'Постройки (B)' : label"
+          @click="togglePanel(key)"
         >
-          <i class="game-page__dot" :style="row.dotStyle"></i>
-          <span>{{ row.name }}</span>
-          <span class="game-page__count">{{ row.countLabel }}</span>
-          <div class="game-page__resources" aria-label="Ресурсы клана">
-            <span v-for="(label, type) in RESOURCE_TYPES" :key="type">
-              {{ label }}: {{ row.resources[type] }}
-            </span>
-          </div>
+          <HudIcon :name="key" /><span>{{ label }}</span>
+        </button>
+      </nav>
+      <CameraPanel class="camera" :home="home" />
+      <div v-if="game.placement" class="placement">
+        <strong>{{ BUILDING_TYPES[game.placement.type].name }}</strong>
+        <span>ЛКМ поставить · Shift повторить</span>
+        <button @click="actions.cancelPlacement">Отмена</button>
+      </div>
+      <SelectionPanel v-else class="selection" :actions="actions" />
+      <div v-if="!game.selectedIds.length && !game.placement && !panel" class="hints">
+        <span><kbd>ЛКМ</kbd> Выбрать</span>
+        <span><kbd>ПКМ</kbd> Приказ</span>
+        <span><kbd>WASD</kbd> Камера</span>
+        <span><kbd>F</kbd> К базе</span>
+      </div>
+
+      <aside v-if="panel" class="drawer" :aria-label="tools[panel]">
+        <header>
+          <h2>{{ tools[panel] }}</h2>
+          <button title="Закрыть (Esc)" aria-label="Закрыть" @click="panel = ''">
+            <HudIcon name="close" />
+          </button>
+        </header>
+        <BuildPanel v-if="panel === 'build'" :actions="actions" />
+        <ClanPanel v-else-if="panel === 'clans'" />
+        <SaveLoadPanel v-else-if="panel === 'save'" @loaded="panel = ''" />
+        <div v-else class="settings">
+          <VictorySettings
+            :value="game.victory"
+            :disabled="game.phase !== PHASES.READY"
+            @change="store.commit('game/SET_VICTORY', $event)"
+          />
+          <span>Размер карты {{ size }} × {{ size }}</span>
+          <button @click="restart">Начать заново</button>
+          <RouterLink :to="{ name: $routes.EDITOR }">Редактор карты</RouterLink>
+          <RouterLink :to="{ name: $routes.INDEX }">Главное меню</RouterLink>
         </div>
+      </aside>
+
+      <div v-if="finished" class="result" role="dialog" aria-label="Итоги партии">
+        <section>
+          <h2>{{ winners ? 'Победа' : 'Ничья' }}</h2>
+          <p v-if="winners">{{ winners }}</p>
+          <StatisticsPanel :groups="game.groups" :statistics="game.statistics" />
+          <button class="primary" @click="restart">Играть заново</button>
+          <RouterLink :to="{ name: $routes.INDEX }">Главное меню</RouterLink>
+        </section>
       </div>
-      <DiplomacyPanel />
-    </div>
-    <div v-if="finished" class="game-page__result">
-      <div class="game-page__result-title">Игра окончена</div>
-      <div v-if="winner" class="game-page__winner">
-        <i class="game-page__dot" :style="winnerDotStyle"></i>
-        Победитель: {{ winnerNames }}
-      </div>
-      <div v-else class="game-page__winner">Ничья</div>
-      <StatisticsPanel :groups="groups" :statistics="store.state.game.statistics" />
-      <button
-        type="button"
-        class="game-page__primary"
-        @click="restart"
-      >Играть заново</button>
-    </div>
-    <!-- луна над лесом, только украшение -->
-    <div class="game-page__moon"></div>
-    <SelectionPanel class="game-page__panel" :actions="actions" />
-    <MiniMap class="game-page__minimap" />
-  </div>
+    </section>
+  </main>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import BuildPanel from '@/components/game/BuildPanel.vue';
-import VictorySettings from '@/components/game/VictorySettings.vue';
-import SaveLoadPanel from '@/components/game/SaveLoadPanel.vue';
-import StatisticsPanel from '@/components/game/StatisticsPanel.vue';
-import DiplomacyPanel from '@/components/game/DiplomacyPanel.vue';
+import CameraPanel from '@/components/game/CameraPanel.vue';
+import ClanPanel from '@/components/game/ClanPanel.vue';
+import GameHeader from '@/components/game/GameHeader.vue';
 import GameField from '@/components/game/GameField.vue';
-import MiniMap from '@/components/game/MiniMap.vue';
+import HudIcon from '@/components/game/HudIcon.vue';
+import SaveLoadPanel from '@/components/game/SaveLoadPanel.vue';
 import SelectionPanel from '@/components/game/SelectionPanel.vue';
-import { validMapSize } from '@/game/map';
-import { PHASES } from '@/store/game';
-import { isBuilding, isUnit } from '@/game/entities';
-import { RESOURCE_TYPES } from '@/game/economy';
+import StatisticsPanel from '@/components/game/StatisticsPanel.vue';
+import VictorySettings from '@/components/game/VictorySettings.vue';
+import { focusOnGroup } from '@/game/camera';
+import { BUILDING_TYPES } from '@/game/entities';
 import { useGameEvents } from '@/composables/useGameEvents';
+import { PHASES } from '@/store/game';
 
-const PHASE_LABELS = {
-  [PHASES.READY]: 'Подготовка',
-  [PHASES.RUNNING]: 'Идёт бой',
-  [PHASES.PAUSED]: 'Пауза',
-  [PHASES.FINISHED]: 'Завершено'
-};
-const PAUSE_LABELS = { [PHASES.RUNNING]: 'Пауза', [PHASES.PAUSED]: 'Продолжить' };
+const tools = { build: 'Постройки', clans: 'Кланы', save: 'Сохранения', rules: 'Партия' };
 const store = useStore();
+const game = store.state.game;
 const actions = useGameEvents();
-const currentSize = computed(() =>
-  store.state.game.map.bounds.maxX - store.state.game.map.bounds.minX);
-const mapSize = ref(currentSize.value);
-watch(currentSize, size => {
-  mapSize.value = size;
-});
+const panel = ref('');
+const size = computed(() => game.map.bounds.maxX - game.map.bounds.minX);
+const finished = computed(() => game.phase === PHASES.FINISHED);
+const winners = computed(() => game.winnerGroupIds.map(id =>
+  store.getters['game/getGroup'](id)?.name).filter(Boolean).join(', '));
+const home = () => store.commit('game/SET_CAMERA', focusOnGroup(game.entities, game.buildGroupId));
+const changeClan = groupId => {
+  actions.cancelPlacement();
+  store.dispatch('game/setBuildGroup', groupId);
+};
 
-const resizeMap = () => {
-  if (window.confirm('Начать новую игру на карте другого размера?')) {
-    store.dispatch('game/resizeMap', mapSize.value);
+const restart = () => {
+  if (finished.value || window.confirm('Начать эту партию заново?')) {
+    panel.value = '';
+    store.dispatch('game/newGame');
   }
 };
-const setVictory = victory => store.commit('game/SET_VICTORY', victory);
-const phase = computed(() => store.state.game.phase);
-const finished = computed(() => phase.value === PHASES.FINISHED);
-const groups = computed(() => store.state.game.groups);
-const winner = computed(() => groups.value.find(group =>
-  group.id === store.state.game.winnerGroupId));
-const winnerNames = computed(() => store.state.game.winnerGroupIds.map(id => groups.value.find(g =>
-  g.id === id)?.name).filter(Boolean).join(', '));
-const winnerDotStyle = computed(() => ({ background: winner.value?.color }));
 
-// строка группы: сколько осталось бойцов и зданий, выбыла ли группа
-const groupRows = computed(() => groups.value.map(group => {
-  const observed = group.id === store.state.game.buildGroupId || finished.value;
-  const entities = (observed ? store.state.game.entities : store.getters['game/getVisibleEntities'])
-    .filter(entity => entity.groupId === group.id);
-  const units = entities.filter(isUnit).length;
-  const buildings = entities.filter(isBuilding).length;
-  const countLabel = `${units} бойц. · ${buildings} зд.${observed ? '' : ' (видно)'}`;
-  return {
-    id: group.id,
-    name: group.name,
-    resources: group.resources,
-    dotStyle: { background: group.color },
-    observed,
-    units,
-    buildings,
-    countLabel,
-    classes: {
-      'game-page__group--eliminated': observed && !entities.length
-    }
-  };
-}));
-const phaseLabel = computed(() => PHASE_LABELS[phase.value]);
-const pauseLabel = computed(() => PAUSE_LABELS[phase.value] ?? 'Запустить');
-const timeLabel = computed(() => {
-  const time = Math.floor(store.state.game.elapsedSeconds);
-  return `${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}`;
+const togglePause = () => store.dispatch('game/togglePause');
+const togglePanel = key => {
+  actions.cancelPlacement();
+  panel.value = panel.value === key ? '' : key;
+  if (panel.value === 'save') {
+    store.dispatch('game/pause');
+  }
+};
+watch(() => game.placement?.type, type => {
+  if (type) {
+    panel.value = '';
+  }
 });
 
-// заново - новая партия с тем же числом кланов
-const restart = () => store.dispatch('game/newGame');
-const togglePause = () => store.dispatch('game/togglePause');
-const addGroup = () => store.dispatch('game/addGroup');
+const cancelCurrentAction = () => {
+  if (game.placement) {
+    actions.cancelPlacement();
+  } else if (panel.value) {
+    panel.value = '';
+  } else {
+    actions.select(null);
+  }
+};
 
-// пробел - пауза, но не когда фокус на кнопке или списке
 const onKeydown = event => {
-  if (event.code !== 'Space' || event.repeat
-    || event.target.closest('button, select, input, textarea')) {
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || finished.value) {
     return;
   }
-  event.preventDefault();
-  togglePause();
+  if (event.code === 'Escape') {
+    cancelCurrentAction();
+    return;
+  }
+  if (event.target.closest?.('select, input, textarea, [contenteditable]')) {
+    return;
+  }
+  if (event.code === 'KeyF') {
+    home();
+  } else if (event.code === 'KeyB') {
+    togglePanel('build');
+  } else if (event.code === 'Space' && !event.target.closest?.('button, a')) {
+    event.preventDefault();
+    togglePause();
+  }
 };
-onMounted(() => window.addEventListener('keydown', onKeydown));
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
+onMounted(() => {
+  store.commit('enterGame');
+  window.addEventListener('keydown', onKeydown);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown);
+  store.dispatch('game/pause');
+  actions.cancelPlacement();
+});
 </script>
 
 <style scoped lang="scss">
 @use '@/assets/game-ui' as ui;
-
-$gap: 8px;
-$build-width: 140px;
-$minimap-width: 168px;
-
-// на весь экран, поверх общей сетки #project из main.css
 .game-page {
   position: fixed;
   inset: 0;
-  overflow: hidden;
-  user-select: none;
-
-  button,
-  select {
-    @include ui.button;
-  }
-  &__build {
-    position: absolute;
-    top: $gap;
-    left: $gap;
-    max-height: calc(100vh - 150px);
-    overflow-y: auto;
-  }
-
-  &__toolbar {
-    @include ui.panel;
-    position: absolute;
-    top: $gap;
-    right: $gap;
-    width: 215px;
-    max-width: calc(100vw - #{$gap * 2});
-    padding: 8px;
-    max-height: calc(100vh - 170px);
-    overflow-y: auto;
-  }
-
-  &__header {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-  }
-
-  &__title {
-    @include ui.title;
-    margin-bottom: 8px;
-  }
-
-  &__exit {
-    color: ui.$muted;
-    font-size: 12px;
-
-    &:hover {
-      color: ui.$text;
-    }
-  }
-
-  &__controls {
-    display: flex;
-    gap: 6px;
-    margin-bottom: 8px;
-
-    select {
-      flex: 1;
-      min-width: 0;
-    }
-
-    button {
-      flex: 1;
-    }
-  }
-
-  &__add {
-    padding: 2px 8px;
-    font-size: 12px;
-  }
-
-  &__primary {
-    border-color: ui.$silver;
-    background: linear-gradient(180deg, #4b6070 0%, #2f3e4a 100%);
-  }
-
-  &__info {
-    color: ui.$muted;
-    font-size: 12px;
-  }
-
-  &__shortcut {
-    opacity: 0.75;
-  }
-  &__divider {
-    margin: 12px 0 9px;
-    border-top: 1px solid ui.$border;
-  }
-
-  &__groups {
-    max-height: 220px;
-    overflow-y: auto;
-  }
-
-  &__group {
-    display: grid;
-    grid-template-columns: 11px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 3px 6px;
-    padding: 5px 0;
-    border-bottom: 1px solid ui.$border;
-
-    &--eliminated {
-      opacity: 0.4;
-      text-decoration: line-through;
-    }
-  }
-
-  &__resources {
-    grid-column: 2 / -1;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2px 6px;
-    color: ui.$muted;
-    font-size: 11px;
-  }
-
-  &__dot {
-    display: inline-block;
-    flex-shrink: 0;
-    width: 11px;
-    height: 11px;
-    border: 1px solid rgba(0, 0, 0, 0.6);
-    border-radius: 50%;
-  }
-
-  &__count {
-    margin-left: auto;
-    color: ui.$muted;
-    font-size: 11px;
-  }
-
-  // нижняя панель от стройки до миникарты
-  &__panel {
-    position: absolute;
-    bottom: $gap;
-    left: $build-width + $gap * 2;
-    right: $minimap-width + $gap * 2;
-  }
-
-  &__moon {
-    position: absolute;
-    top: 18px;
-    left: 50%;
-    width: 46px;
-    height: 46px;
-    border-radius: 50%;
-    background: radial-gradient(circle at 38% 38%, #f4f6f0 0%, #d9ded6 55%, #b9c0bb 100%);
-    box-shadow: 0 0 30px 10px rgba(220, 232, 240, 0.25);
-    opacity: 0.85;
-    pointer-events: none;
-    transform: translateX(-50%);
-  }
-
-  &__minimap {
-    position: absolute;
-    right: $gap;
-    bottom: $gap;
-  }
-
-  &__result {
-    @include ui.panel;
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    min-width: 260px;
-    padding: 24px 32px;
-    transform: translate(-50%, -50%);
-    text-align: center;
-  }
-
-  &__result-title {
-    @include ui.title;
-    margin-bottom: 12px;
-    font-size: 22px;
-  }
-
-  &__winner {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 15px;
-  }
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  background: #0c151e;
+  color: ui.$text;
+  font-size: 15px;
+  line-height: 1.4;
+  --gap: clamp(8px, 1.1vw, 18px);
+  --dock: 96px;
+}
+button, a { @include ui.control; }
+.primary { @include ui.primary; }
+.drawer header button:hover { color: ui.$silver; }
+.battlefield { position: relative; overflow: hidden; min-height: 0; }
+.dock, .drawer, .camera, .hints, .selection, .placement {
+  position: absolute;
+  bottom: var(--gap);
+}
+.dock, .drawer { top: var(--gap); bottom: auto; max-height: calc(100% - var(--gap) * 2); overflow: auto; }
+.dock {
+  @include ui.panel;
+  display: grid;
+  left: var(--gap);
+  width: var(--dock);
+  padding: 5px;
+  gap: 4px;
+}
+.dock button {
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 1px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.dock svg { color: ui.$silver; width: 24px; height: 24px; }
+.dock button:hover { background: #253d50; }
+.dock button[aria-pressed="true"] { background: #2c465c; box-shadow: inset 3px 0 ui.$silver; }
+.drawer {
+  @include ui.panel;
+  left: calc(var(--dock) + var(--gap) * 2);
+  width: min(327px, calc(100% - var(--dock) - var(--gap) * 3));
+  padding: 0 14px 14px;
+  overscroll-behavior: contain;
+}
+.drawer header {
+  display: flex;
+  position: sticky;
+  top: 0;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  margin-bottom: 4px;
+  background: #152938;
+  z-index: 1;
+}
+.drawer header button { padding: 5px; }
+h2 { @include ui.title; font-size: 21px; }
+.settings { display: grid; gap: 14px; }
+.settings button, .placement button { @include ui.button; }
+.settings a, .result a { color: ui.$accent; }
+.camera { right: var(--gap); }
+.hints, .placement, .selection {
+  @include ui.panel;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - clamp(160px, 17vw, 270px) * 2);
+}
+.hints, .placement { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 10px 14px; }
+.hints { pointer-events: none; color: ui.$muted; font-size: 13px; }
+.hints span { white-space: nowrap; }
+kbd { font: inherit; margin-right: 4px; background: #294254; color: #e6eff6; border-radius: 4px; padding: 3px 5px; }
+.selection { width: 760px; max-height: 39%; overflow: auto; }
+.placement { width: max-content; }
+.placement strong { color: ui.$silver; }
+.result {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #040e19bb;
+  overflow: auto;
+  padding: 18px;
+}
+.result section {
+  @include ui.panel;
+  width: min(100%, 690px);
+  min-width: 0;
+  padding: 24px;
+  text-align: center;
+  overflow: auto;
+}
+.result h2 { font-size: 32px; }
+.result button, .result a { margin: 14px 10px 0; }
+@media (max-width: 930px) {
+  .hints span:nth-child(n+3) { display: none; }
+  .game-page { --dock: 50px; }
+  .dock button span { display: none; }
+  .dock button { padding: 9px 0; }
+  .selection, .placement { left: var(--gap); transform: none; max-width: calc(100% - 180px); }
+  .placement { flex-wrap: wrap; gap: 7px; }
+}
+@media (max-width: 790px) {
+  .primary { min-width: 0; min-height: 35px; padding: 6px 8px; }
+  .hints { display: none; }
+}
+@media (max-width: 630px), (max-height: 535px) {
+  .selection, .placement { bottom: 50px; max-width: calc(100% - 2 * var(--gap)); max-height: 39%; overflow: auto; }
+  .dock { max-height: calc(100% - 65px); }
+  .dock:has(~ .selection), .dock:has(~ .placement) { max-height: 46%; }
+  .hints { display: none; }
+}
+@media (max-width: 405px) {
+  .dock { padding: 3px; }
+  .drawer { padding-inline: 8px; }
 }
 </style>

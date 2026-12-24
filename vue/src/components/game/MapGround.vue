@@ -1,10 +1,9 @@
 <template>
-  <!-- поле, клетки и оси в координатах мира (рисуется внутри <g> с матрицей камеры) -->
   <defs>
     <clipPath id="map-clip">
       <polygon :points="points" />
     </clipPath>
-    <!-- трава: плитка 4 x 4 клетки с пятнами, чтобы поле не было одной заливкой -->
+
     <pattern
       id="grass"
       patternUnits="userSpaceOnUse"
@@ -22,7 +21,7 @@
         v-bind="tuft"
       />
     </pattern>
-    <!-- вода: волны, плитка медленно едет, поэтому вода живая -->
+
     <pattern
       id="water"
       patternUnits="userSpaceOnUse"
@@ -47,7 +46,7 @@
         repeatCount="indefinite"
       />
     </pattern>
-    <!-- ель: ствол и три яруса хвои, рисуется стоя (см. UPRIGHT) -->
+
     <g id="spruce" class="map-ground__spruce">
       <rect
         x="-0.08"
@@ -66,7 +65,7 @@
         class="map-ground__needles map-ground__needles--top"
       />
     </g>
-    <!-- вершина горы: светлый и теневой склоны, снежная шапка -->
+
     <g id="peak">
       <path d="M-0.9 0L-0.05 -1.5L0.15 0Z" class="map-ground__peak" />
       <path d="M0.15 0L-0.05 -1.5L0.9 0Z" class="map-ground__peak map-ground__peak--shade" />
@@ -75,7 +74,7 @@
         class="map-ground__snow"
       />
     </g>
-    <!-- мелочь на траве -->
+
     <g id="bush">
       <circle
         cx="-0.18"
@@ -124,7 +123,7 @@
   <polygon :points="points" fill="url(#grass)" />
 
   <g clip-path="url(#map-clip)">
-    <!-- берег: узкая илистая полоса по краю воды, на сушу заходит всего на четверть клетки -->
+
     <path :d="water" class="map-ground__shore" />
     <path :d="water" fill="url(#water)" />
     <path :d="forestFloor" class="map-ground__forest" />
@@ -132,81 +131,52 @@
     <path :d="grid" class="map-ground__grid" />
   </g>
 
-  <polygon :points="points" class="map-ground__edge" />
-  <line v-bind="axisX" class="map-ground__axis map-ground__axis--x" />
-  <line v-bind="axisY" class="map-ground__axis map-ground__axis--y" />
+  <MapFog />
 
-  <!-- кусты и камни, лес вокруг карты и рощи на ней: только картинка -->
   <use
-    v-for="(item, index) in scenery"
-    :key="index"
-    v-bind="item"
+    v-for="item in visibleScenery"
+    :key="item.transform"
+    :href="item.href"
+    :transform="item.transform"
     class="map-ground__tree"
   />
 </template>
 
 <script setup>
 import { computed } from 'vue';
+import { useStore } from 'vuex';
+import { worldToScreen } from '@/game/camera';
 import { TERRAIN_TYPES, terrainAt, terrainPath } from '@/game/map';
-import { forestAround, scatterDecor, terrainScenery, toPoints } from '@/game/visuals';
+import MapFog from './MapFog.vue';
+import { pointVisible } from '@/game/visibility';
+import { toPoints } from '@/game/visuals';
+import { scatterDecor, terrainScenery } from '@/game/scenery';
 
 const props = defineProps({
   map: { type: Object, required: true }
 });
 
-// пятна травы внутри плитки, координаты и радиус в клетках
 const DARK = 'map-ground__tuft';
 const LIGHT = 'map-ground__tuft map-ground__tuft--light';
-const GRASS_TUFTS = [{
-  cx: 0.4,
-  cy: 0.6,
-  r: 0.18,
-  class: DARK
-}, {
-  cx: 1.7,
-  cy: 0.3,
-  r: 0.12,
-  class: LIGHT
-}, {
-  cx: 2.9,
-  cy: 1.2,
-  r: 0.22,
-  class: DARK
-}, {
-  cx: 0.9,
-  cy: 2.1,
-  r: 0.14,
-  class: LIGHT
-}, {
-  cx: 2.2,
-  cy: 2.7,
-  r: 0.16,
-  class: DARK
-}, {
-  cx: 3.5,
-  cy: 3.4,
-  r: 0.12,
-  class: LIGHT
-}, {
-  cx: 1.2,
-  cy: 3.5,
-  r: 0.2,
-  class: DARK
-}];
-const range = (from, to) => Array.from({
-  length: to - from + 1
-}, (_, i) => from + i);
+const GRASS_TUFTS = [
+  { cx: 0.4, cy: 0.6, r: 0.18, class: DARK },
+  { cx: 1.7, cy: 0.3, r: 0.12, class: LIGHT },
+  { cx: 2.9, cy: 1.2, r: 0.22, class: DARK },
+  { cx: 0.9, cy: 2.1, r: 0.14, class: LIGHT },
+  { cx: 2.2, cy: 2.7, r: 0.16, class: DARK },
+  { cx: 3.5, cy: 3.4, r: 0.12, class: LIGHT },
+  { cx: 1.2, cy: 3.5, r: 0.2, class: DARK }
+];
+
+const range = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
 const points = computed(() => toPoints(props.map.outline));
 const water = computed(() => terrainPath(props.map, TERRAIN_TYPES.WATER));
 const forestFloor = computed(() => terrainPath(props.map, TERRAIN_TYPES.FOREST));
 const mountainFloor = computed(() => terrainPath(props.map, TERRAIN_TYPES.MOUNTAIN));
 
-// все украшения одним списком: мелочь на траве, ели вокруг карты, горы, рощи
 const isFreeLand = p => terrainAt(props.map, p) === TERRAIN_TYPES.LAND;
-const toSpruce = tree => ({ ...tree, href: '#spruce' });
 const scenery = computed(() => [
   ...scatterDecor(props.map.bounds, isFreeLand),
-  ...forestAround(props.map.outline).map(toSpruce),
   ...terrainScenery(props.map.terrain, TERRAIN_TYPES.MOUNTAIN, '#peak', {
     every: 2,
     minScale: 1.6,
@@ -214,20 +184,34 @@ const scenery = computed(() => [
   }),
   ...terrainScenery(props.map.terrain, TERRAIN_TYPES.FOREST, '#spruce')
 ]);
-const axisX = computed(() => ({
-  x1: props.map.bounds.minX,
-  y1: 0,
-  x2: props.map.bounds.maxX,
-  y2: 0
-}));
-const axisY = computed(() => ({
-  x1: 0,
-  y1: props.map.bounds.minY,
-  x2: 0,
-  y2: props.map.bounds.maxY
-}));
 
-// все линии клеток одним path: M - начало линии, V/H - вертикальная/горизонтальная до
+const store = useStore();
+const snap = value => Math.round(value / 4) * 4;
+const cameraX = computed(() => snap(store.state.game.camera.x));
+const cameraY = computed(() => snap(store.state.game.camera.y));
+const zoom = computed(() => store.state.game.camera.zoom);
+const onScreen = computed(() => {
+  const { viewport } = store.state.game;
+  if (!viewport.width || !viewport.height) {
+    return [];
+  }
+  const camera = { x: cameraX.value, y: cameraY.value, zoom: zoom.value };
+  const margin = 256 * camera.zoom;
+  return scenery.value.filter(item => {
+    const { x, y } = worldToScreen(camera, viewport, item);
+    return x >= -margin && x <= viewport.width + margin
+      && y >= -margin && y <= viewport.height + margin;
+  });
+});
+
+const visibleScenery = computed(previous => {
+  const view = store.getters['game/getVisibility'];
+  const items = onScreen.value.filter(item => pointVisible(view, item));
+
+  const same = previous?.length === items.length && items.every((item, i) => item === previous[i]);
+  return same ? previous : items;
+});
+
 const grid = computed(() => {
   const { minX, minY, maxX, maxY } = props.map.bounds;
   const xs = range(Math.ceil(minX), Math.floor(maxX)).map(x => `M${x} ${minY}V${maxY}`);
@@ -237,9 +221,7 @@ const grid = computed(() => {
 </script>
 
 <style scoped lang="scss">
-// non-scaling-stroke: толщина линий в пикселях экрана, а не в клетках
 .map-ground {
-  // холодный лес: трава с синевой, свинцовая вода, илистый берег
   &__grass {
     fill: #3f5f40;
   }
@@ -270,13 +252,6 @@ const grid = computed(() => {
   &__grid {
     fill: none;
     stroke: rgba(0, 0, 0, 0.08);
-    vector-effect: non-scaling-stroke;
-  }
-
-  &__edge {
-    fill: none;
-    stroke: #1a2a20;
-    stroke-width: 3;
     vector-effect: non-scaling-stroke;
   }
 
@@ -345,17 +320,5 @@ const grid = computed(() => {
     }
   }
 
-  &__axis {
-    stroke-width: 2;
-    stroke-opacity: 0.6;
-    vector-effect: non-scaling-stroke;
-
-    &--x {
-      stroke: #e04848;
-    }
-    &--y {
-      stroke: #3a7be0;
-    }
-  }
 }
 </style>

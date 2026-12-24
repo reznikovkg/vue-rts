@@ -1,5 +1,4 @@
 <template>
-  <!-- здание, которое сейчас ставим: зеленое - место свободно, красное - нельзя -->
   <g
     v-if="visible"
     class="building-ghost"
@@ -36,7 +35,6 @@ const stateClass = computed(() => store.getters['game/isPlacementValid']
 const type = computed(() => visible.value && (BUILDING_TYPES[placement.value.type]
   ?? UNIT_TYPES[placement.value.type]));
 
-// корабль рисуем корпусом, остальные здания - прямоугольниками
 const hull = computed(() => type.value?.ship
   && shipPoints(placement.value.x, placement.value.y, type.value.size));
 const layout = computed(() => {
@@ -49,13 +47,14 @@ const layout = computed(() => {
     direction
   });
 });
+
 const dock = computed(() => layout.value && rectOf(layout.value.dock));
 const rects = computed(() => {
   if (!type.value || type.value.ship) {
     return [];
   }
-  const boxes = layout.value ? layout.value.parts : [toBox(placement.value.x, placement.value.y,
-    type.value.size)];
+  const { x, y } = placement.value;
+  const boxes = layout.value?.parts ?? [toBox(x, y, type.value.size)];
   return boxes.map(rectOf);
 });
 </script>

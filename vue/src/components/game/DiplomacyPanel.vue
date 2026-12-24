@@ -1,12 +1,9 @@
 <template>
-  <details class="diplomacy-panel">
-    <summary>Политика наций</summary>
-    <label>От лица <select :value="current" @change="setCurrentGroup">
-        <option v-for="group in groups" :key="group.id" :value="group.id">{{ group.name }}</option>
-      </select></label>
+  <section class="diplomacy-panel">
+    <h3>Дипломатия</h3>
     <div class="diplomacy-panel__rows">
       <div v-for="group in relationRows" :key="group.id" class="diplomacy-panel__row">
-        <span>{{ group.name }} — {{ group.statusLabel }}</span>
+        <span>{{ group.name }} · {{ group.statusLabel }}</span>
         <button
           type="button"
           :disabled="finished"
@@ -16,7 +13,7 @@
     </div>
     <small>{{ store.state.game.diplomacyMessage }}</small>
     <div>Открыто клеток: {{ exploredCount }} · Сейчас видно: {{ visibleCount }}</div>
-  </details>
+  </section>
 </template>
 
 <script setup>
@@ -45,34 +42,22 @@ const relationRows = computed(() => groups.value
     };
   })
 );
-const setCurrentGroup = event => store.dispatch('game/setBuildGroup', event.target.value);
 const change = (recipient, relation) => store.dispatch('game/changeRelation', {
   recipient,
   relation
 });
 </script>
 
-<style scoped>
-.diplomacy-panel {
-  margin-top: 8px;
-  font-size: 12px;
-}
-.diplomacy-panel summary {
-  cursor: pointer;
-  margin-bottom: 4px;
-}
-.diplomacy-panel__rows {
-  max-height: 140px;
-  overflow-y: auto;
-}
+<style scoped lang="scss">
+@use '@/assets/game-ui' as ui;
+.diplomacy-panel { margin-top: 10px; font-size: 13px; color: ui.$muted; }
+h3 { @include ui.title; }
 .diplomacy-panel__row {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  justify-content: space-between;
-  margin: 4px 0;
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  color: ui.$text;
 }
-.diplomacy-panel button, .diplomacy-panel select {
-  font-size: 11px;
-}
+button { @include ui.button; }
+small { display: block; font-size: inherit; margin-bottom: 5px; color: ui.$accent; }
 </style>

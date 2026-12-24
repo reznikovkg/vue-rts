@@ -1,5 +1,3 @@
-// callbacks для компонентов игры: действие -> экшен стора
-
 import { useStore } from 'vuex';
 
 export const useGameEvents = (store = useStore()) => ({

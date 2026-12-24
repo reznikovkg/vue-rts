@@ -1,7 +1,9 @@
 import { createEmptySquareMap, containsPoint, TERRAIN_TYPES } from './map.js';
-import { createGroup, createGroups } from './groups.js';
+import { RESOURCE_TYPES } from './economy.js';
+import { createGroup, createGroups, nextGroupNumber } from './groups.js';
 import { DEFAULT_VICTORY } from './result.js';
 import {
+  typeOf,
   BUILDING_TYPES,
   UNIT_TYPES,
   RESOURCE_NODES,
@@ -11,22 +13,31 @@ import {
 } from './entities.js';
 import { canPlaceBuilding, canPlaceUnit, shipyardDirection, snapToGrid } from './placement.js';
 
+export const MIN_NATIONS = 2;
+export const MAX_NATIONS = 12;
+
+export const objectLabel = object => {
+  const name = typeOf(object).name;
+  return `${name} ${object.groupId ?? ''} (${object.x}, ${object.y})`;
+};
+
 export const newDraft = (size = 40) => ({
   size,
   terrain: {},
-  groups: createGroups(2),
+  groups: createGroups(MIN_NATIONS),
   objects: [],
   victory: { ...DEFAULT_VICTORY }
 });
+
 export const draftMap = draft => createEmptySquareMap(draft.size, draft.terrain);
 const previewEntity = (object, id) => ({ ...object, id, hp: 1 });
 export const editorEntities = draft => draft.objects.map(previewEntity);
 
 export const addNation = draft => {
-  if (draft.groups.length >= 12) {
+  if (draft.groups.length >= MAX_NATIONS) {
     throw new Error('Максимум 12 наций');
   }
-  const index = Math.max(0, ...draft.groups.map(g => Number(g.id.replace('group', '')))) + 1;
+  const index = nextGroupNumber(draft.groups);
   return {
     ...draft,
     groups: [...draft.groups, createGroup(index)]
@@ -34,23 +45,24 @@ export const addNation = draft => {
 };
 
 export const updateNation = (draft, id, name, resources) => {
-  if (!name.trim() || name.length > 60
-    || !['wood', 'stone', 'ore', 'gold'].every(key => Number.isSafeInteger(resources[key])
-    && resources[key] >= 0)) {
+  const validResources = Object.keys(RESOURCE_TYPES).every(key =>
+    Number.isSafeInteger(resources[key]) && resources[key] >= 0
+  );
+  if (!name.trim() || name.length > 60 || !validResources) {
     throw new Error('Введите название и целые неотрицательные ресурсы');
   }
-  return {
-    ...draft,
-    groups: draft.groups.map(g => g.id === id ? {
-      ...g,
-      name: name.trim(),
-      resources: { ...resources }
-    } : g)
-  };
+
+  const groups = draft.groups.map(group => {
+    if (group.id !== id) {
+      return group;
+    }
+    return { ...group, name: name.trim(), resources: { ...resources } };
+  });
+  return { ...draft, groups };
 };
 
 export const removeNation = (draft, id) => {
-  if (draft.groups.length <= 2) {
+  if (draft.groups.length <= MIN_NATIONS) {
     throw new Error('Нужно не менее двух наций');
   }
   return {
@@ -123,7 +135,7 @@ export const paintTerrain = (draft, point, terrain) => {
   } else {
     next.terrain[key] = terrain;
   }
-  // Не меняем местность так, чтобы уже поставленный объект оказался на неверном типе клетки.
+
   const newMap = draftMap(next);
   const entities = editorEntities(next);
   const valid = entities.every((entity, i) => {
@@ -141,14 +153,20 @@ export const paintTerrain = (draft, point, terrain) => {
   }
   return next;
 };
+
 export const removeObject = (draft, index) => ({
   ...draft,
   objects: draft.objects.filter((_, i) => i !== index)
 });
+
 const instantiateObject = object => {
   const { kind, type, x, y, groupId, direction, remaining } = object;
-  if (kind === 'resource') return createResource(type, x, y, remaining);
-  if (kind === 'building') return createBuilding(type, x, y, groupId, direction);
+  if (kind === 'resource') {
+    return createResource(type, x, y, remaining);
+  }
+  if (kind === 'building') {
+    return createBuilding(type, x, y, groupId, direction);
+  }
   return createUnit(type, x, y, groupId);
 };
 

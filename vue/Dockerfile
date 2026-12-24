@@ -1,15 +1,9 @@
-FROM node:22
-
-RUN npm install -g @vue/cli@~5.0.9
+FROM node:22-slim
 
 WORKDIR /vue
-
 COPY package.json ./
-
-RUN npm install
-
-COPY ./ ./
+RUN npm install --no-audit --no-fund
+COPY . .
 
 EXPOSE 5173
-
-ENTRYPOINT npm run devhost
+CMD ["npm", "run", "devhost"]

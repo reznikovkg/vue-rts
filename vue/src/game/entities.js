@@ -1,7 +1,3 @@
-// объекты на карте: персонажи и здания
-// характеристики лежат в таблицах: новый тип = новая строка, новое свойство = новое поле
-// size - сторона квадрата в клетках (на экране ромб), скорость считается в клетках в секунду
-
 import { TERRAIN_TYPES } from './map.js';
 import { RESOURCE_TYPES } from './economy.js';
 import { DIRECTIONS, directionOf } from './direction.js';
@@ -9,7 +5,6 @@ import { areEnemies } from './relations.js';
 
 export const KINDS = { UNIT: 'unit', BUILDING: 'building', RESOURCE: 'resource' };
 
-// водным типам пока заданы базовые боевые характеристики медленного персонажа
 export const UNIT_TYPES = {
   worker: {
     name: 'Рабочий',
@@ -99,10 +94,6 @@ export const UNIT_TYPES = {
   }
 };
 
-// здание size x size клеток; порядок здесь = порядок кнопок в панели стройки
-// spawns - тип персонажа или список типов, которые здание создает (нет поля - никого не создает)
-// новым зданиям пока задано базовое здоровье дома
-// height - высота стен в клетках (для объемной картинки), buildTime - секунды стройки
 export const BUILDING_TYPES = {
   market: {
     name: 'Рынок',
@@ -177,6 +168,7 @@ export const BUILDING_TYPES = {
     spawns: 'swimmer'
   }
 };
+
 export const RESOURCE_NODES = Object.fromEntries(Object.entries({
   wood: '#438a43',
   stone: '#9da5ac',
@@ -190,7 +182,7 @@ export const RESOURCE_NODES = Object.fromEntries(Object.entries({
   maxHp: 1
 }]));
 let nextId = 1;
-// После загрузки новые объекты не должны получить id существующих или уже выданных объектов.
+
 export const getNextEntityId = () => nextId;
 
 export const ensureNextEntityId = value => {
@@ -200,7 +192,6 @@ export const ensureNextEntityId = value => {
   nextId = Math.max(nextId, value);
 };
 
-// hp используется общей симуляцией для проверки существования; запас хранится отдельно.
 export const createResource = (type, x, y, remaining = 40) => ({
   id: nextId++,
   kind: KINDS.RESOURCE,
@@ -211,9 +202,9 @@ export const createResource = (type, x, y, remaining = 40) => ({
   hp: 1,
   remaining
 });
+
 export const isResource = entity => entity?.kind === KINDS.RESOURCE;
 
-// target - текущая цель, path - следующие точки пути, repathDelay - пауза до следующей попытки обхода
 export const createUnit = (type, x, y, groupId = 'group1') => ({
   id: nextId++,
   kind: KINDS.UNIT,
@@ -227,13 +218,12 @@ export const createUnit = (type, x, y, groupId = 'group1') => ({
   path: [],
   repathDelay: 0,
   attackTargetId: null,
-  // id цели для атаки
   attackCooldown: 0,
-  // секунды до следующего удара
   ...(UNIT_TYPES[type].capacity ? {
     cargo: { type: null, amount: 0 }
   } : {})
 });
+
 export const createBuilding = (type, x, y, groupId = 'group1', direction = 'east') => ({
   id: nextId++,
   kind: KINDS.BUILDING,
@@ -245,19 +235,44 @@ export const createBuilding = (type, x, y, groupId = 'group1', direction = 'east
   hp: BUILDING_TYPES[type].maxHp
 });
 
-// корпус вписан в круг, который используется при проверке столкновений
-export const shipPoints = (x, y, size, direction = 'east') => [[0.5, 0], [0.25, 0.3], [-0.35, 0.3],
-  [-0.45, 0], [-0.35, -0.3], [0.25, -0.3]].map(([dx, dy]) => {
+const HULL_POINTS = [
+  [0.5, 0],
+  [0.25, 0.3],
+  [-0.35, 0.3],
+  [-0.45, 0],
+  [-0.35, -0.3],
+  [0.25, -0.3]
+];
+
+export const shipPoints = (x, y, size, direction = 'east') => {
   const angle = Math.max(0, DIRECTIONS.indexOf(direction)) * Math.PI / 4;
-  return `${x + (dx * Math.cos(angle) - dy * Math.sin(angle)) * size},${y + (dx * Math
-    .sin(angle) + dy * Math.cos(angle)) * size}`;
-}).join(' ');
-export const typeOf = entity => (isResource(entity) ? RESOURCE_NODES : entity.kind === KINDS.UNIT
-  ? UNIT_TYPES : BUILDING_TYPES)[entity.type];
+  const cosine = Math.cos(angle);
+  const sine = Math.sin(angle);
+  return HULL_POINTS.map(([dx, dy]) => {
+    const pointX = x + (dx * cosine - dy * sine) * size;
+    const pointY = y + (dx * sine + dy * cosine) * size;
+    return `${pointX},${pointY}`;
+  }).join(' ');
+};
+
+export const recruitableTypes = buildingType => {
+  const types = buildingType?.spawns;
+  if (!types) {
+    return [];
+  }
+  return Array.isArray(types) ? types : [types];
+};
+
+export const typeOf = entity => {
+  if (isResource(entity)) {
+    return RESOURCE_NODES[entity.type];
+  }
+  return isUnit(entity) ? UNIT_TYPES[entity.type] : BUILDING_TYPES[entity.type];
+};
+
 export const isUnit = entity => entity.kind === KINDS.UNIT;
 export const isBuilding = entity => entity.kind === KINDS.BUILDING;
 
-// здание достроено: у стартовых зданий progress нет, они готовы сразу
 export const isMarket = entity => !!entity && isBuilding(entity)
   && !!BUILDING_TYPES[entity.type].market;
 export const isWarehouse = entity => !!entity && isBuilding(entity)
@@ -265,12 +280,10 @@ export const isWarehouse = entity => !!entity && isBuilding(entity)
 export const isBuilt = entity => (entity.progress ?? 1) >= 1;
 export const isWorker = entity => !!entity && isUnit(entity) && !!UNIT_TYPES[entity.type].capacity;
 
-// атаковать можно только живого противника, будь то персонаж или здание
 export const canAttack = (unit, target, relations) => !!unit && isUnit(unit) && unit.hp > 0
   && typeOf(unit).attack > 0 && !!target && !isResource(target) && target.hp > 0
   && areEnemies(relations, unit.groupId, target.groupId);
 
-// сначала ищем фигуру под курсором, затем небольшой допуск вокруг нее
 const HIT_PADDING = 0.35;
 const byDepth = (a, b) => a.x + a.y - (b.x + b.y);
 
@@ -293,13 +306,16 @@ export const entityAtPoint = (entities, point) => {
     ?? visible.find(entity => containsEntity(entity, point, HIT_PADDING)) ?? null;
 };
 
-// стартовая расстановка (здания стоят ровно по клеткам: центр + половина размера)
-export const createStartEntities = () => [createBuilding('castle', -8, -8), createBuilding('house',
-  7, -5), createUnit('slow', -2, 2), createUnit('slow', 0, 3), createUnit('fast', 3, 1),
-  createUnit('swimmer', 20, 0), createUnit('swimmer', 22, 0)];
+export const createStartEntities = () => [
+  createBuilding('castle', -8, -8),
+  createBuilding('house', 7, -5),
+  createUnit('slow', -2, 2),
+  createUnit('slow', 0, 3),
+  createUnit('fast', 3, 1),
+  createUnit('swimmer', 20, 0),
+  createUnit('swimmer', 22, 0)
+];
 
-// шаг к цели за dt секунд: путь = скорость * dt, поэтому скорость не зависит от fps
-// возвращает новые координаты, цель и остаток пути (цель null - дошел до конца)
 export const stepToTarget = (unit, dt) => {
   const next = {
     x: unit.x,
@@ -307,7 +323,7 @@ export const stepToTarget = (unit, dt) => {
     target: unit.target,
     path: unit.path,
     direction: unit.direction ?? 'south'
-  }; // начинаем с текущего положения
+  };
   if (!unit.target) {
     return next;
   }
@@ -316,13 +332,11 @@ export const stepToTarget = (unit, dt) => {
   const dist = Math.hypot(dx, dy);
   const step = UNIT_TYPES[unit.type].speed * dt;
   if (dist <= step) {
-    // ближе шага - встаем ровно в точку и берем следующую из пути (нет ее - останавливаемся)
     next.x = unit.target.x;
     next.y = unit.target.y;
     next.target = unit.path[0] ?? null;
     next.path = unit.path.slice(1);
   } else {
-    // идем в сторону цели на длину шага
     next.x += dx / dist * step;
     next.y += dy / dist * step;
   }

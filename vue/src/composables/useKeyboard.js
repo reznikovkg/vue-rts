@@ -1,12 +1,14 @@
-// какие клавиши зажаты; e.code - физическая клавиша, поэтому wasd работает и на русской раскладке
-
 import { onBeforeUnmount, onMounted } from 'vue';
 
 export const useKeyboard = () => {
   const keys = new Set();
-  const down = e => keys.add(e.code);
+  const down = e => {
+    if (!e.target.closest?.('input, textarea, select')) {
+      keys.add(e.code);
+    }
+  };
   const up = e => keys.delete(e.code);
-  const reset = () => keys.clear(); // окно потеряло фокус - иначе клавиши "залипнут"
+  const reset = () => keys.clear();
 
   onMounted(() => {
     window.addEventListener('keydown', down);

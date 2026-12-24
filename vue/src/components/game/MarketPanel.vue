@@ -40,6 +40,7 @@ import { PHASES } from '@/store/game';
 const props = defineProps({
   market: { type: Object, required: true }
 });
+
 const store = useStore();
 const from = ref('wood');
 const to = ref('gold');
