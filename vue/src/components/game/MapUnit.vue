@@ -1,5 +1,5 @@
 <template>
-  <template v-if="selected && unit.groupId === store.state.game.buildGroupId">
+  <template v-if="selected && isOwn">
     <polyline
       v-if="route"
       :points="route"
@@ -71,6 +71,7 @@ const props = defineProps({
 });
 
 const store = useStore();
+const isOwn = computed(() => props.unit.groupId === store.getters['game/getActiveGroupId']);
 const type = computed(() => UNIT_TYPES[props.unit.type]);
 const group = computed(() => store.getters['game/getGroup'](props.unit.groupId));
 const selected = computed(() => store.getters['game/isSelected'](props.unit.id));
@@ -122,8 +123,12 @@ const routePoints = computed(() => {
 const route = computed(() => routePoints.value.length
   && toPoints([props.unit, ...routePoints.value]));
 const waypoints = computed(() => routePoints.value.slice(1));
-const onSelect = () => props.actions.select(props.unit.id);
-const onToggle = () => props.actions.toggleSelected(props.unit.id);
+const onSelect = async () => {
+  await props.actions.select(props.unit.id);
+};
+const onToggle = async () => {
+  await props.actions.toggleSelected(props.unit.id);
+};
 </script>
 
 <style scoped lang="scss">

@@ -4,7 +4,7 @@
       class="dismiss"
       title="Снять выбор (Esc)"
       aria-label="Снять выбор"
-      @click="actions.select(null)"
+      @click="clearSelection"
     >×</button>
     <template v-if="multiple">
       <strong>Выбрано: {{ selected.length }}</strong>
@@ -57,7 +57,7 @@
         </div>
       </template>
       <MarketPanel v-if="type.market && !constructing" :key="entity.id" :market="entity" />
-      <div v-if="entityIsUnit && group?.id === store.state.game.buildGroupId" class="selection-panel__actions">
+      <div v-if="entityIsUnit && group?.id === activeGroupId" class="selection-panel__actions">
         <span>{{ orderStatus }} · Команд: {{ orders.length }}</span>
         <button
           v-if="canSelfDestruct"
@@ -77,7 +77,7 @@
         :key="option.id"
         type="button"
         class="selection-panel__clan"
-        :style="option.style"
+        :style="{ borderColor: option.color, color: option.color }"
         @click="onAttackGroup(option.id)"
       >{{ option.name }}</button>
     </div>
@@ -90,16 +90,13 @@ import { useStore } from 'vuex';
 import UnitIcon from './UnitIcon.vue';
 import MarketPanel from './MarketPanel.vue';
 import {
-  canAttack,
   isBuilt,
   isResource,
   isUnit,
-  isWorker,
   recruitableTypes,
   typeOf,
   UNIT_TYPES,
 } from '@/game/entities';
-import { PHASES } from '@/store/game';
 import {
   RESOURCE_TYPES as resourceLabels,
   UNIT_COSTS,
@@ -115,6 +112,11 @@ const props = defineProps({
 });
 
 const store = useStore();
+const activeGroupId = computed(() => store.getters['game/getActiveGroupId']);
+const clearSelection = async () => {
+  await props.actions.select(null);
+};
+
 const selected = computed(() => store.getters['game/getSelected']);
 const multiple = computed(() => selected.value.length > 1);
 const entity = computed(() => selected.value[0] ?? null);
@@ -149,7 +151,7 @@ const groupStyle = computed(() => ({
 }));
 const orders = computed(() => entity.value
   ? store.getters['game/getUnitEvents'](entity.value.id) : []);
-const finished = computed(() => store.state.game.phase === PHASES.FINISHED);
+const finished = computed(() => store.getters['game/isFinished']);
 const canSelfDestruct = computed(() => entityIsUnit.value && !finished.value);
 const cell = computed(() => `${Math.floor(entity.value.x)}, ${Math.floor(entity.value.y)}`);
 
@@ -190,39 +192,22 @@ const orderStatus = computed(() => {
   return orders.value[0].type === 'attack' ? 'Атакует противника' : 'Перемещается';
 });
 
-const attackOptions = computed(() => {
-  const units = selected.value.filter(unit => isUnit(unit) && !isWorker(unit));
-  if (!units.length || finished.value) {
-    return [];
-  }
-  const { groups, relations } = store.state.game;
-  const targets = store.getters['game/getVisibleEntities'];
-  const canBeAttacked = target => units.some(unit => canAttack(unit, target, relations));
-  const enemyIds = new Set(targets.filter(canBeAttacked).map(target => target.groupId));
+const attackOptions = computed(() => store.getters['game/getAttackableGroups']);
 
-  return groups
-    .filter(group => enemyIds.has(group.id))
-    .map(({ id, name, color }) => ({
-      id,
-      name,
-      style: { borderColor: color, color }
-    }));
-});
+const onAttackGroup = async groupId => {
+  await props.actions.attackGroup({ groupId, visibleOnly: true });
+};
 
-const onAttackGroup = groupId => props.actions.attackGroup({
-  groupId,
-  visibleOnly: true
-});
+const canSpawn = (spawnType, count) =>
+  canAfford(group.value?.resources, UNIT_COSTS[spawnType], count);
 
-const canSpawn = (spawnType, count) => canAfford(group.value?.resources, UNIT_COSTS[spawnType],
-  count);
-const onSpawn = (spawnType, count) => props.actions.spawn({
-  id: entity.value.id,
-  count,
-  type: spawnType
-});
+const onSpawn = async (spawnType, count) => {
+  await props.actions.spawn({ id: entity.value.id, count, type: spawnType });
+};
 
-const onSelfDestruct = () => props.actions.selfDestruct(entity.value.id);
+const onSelfDestruct = async () => {
+  await props.actions.selfDestruct(entity.value.id);
+};
 </script>
 
 <style scoped lang="scss">

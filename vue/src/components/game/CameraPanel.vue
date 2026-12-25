@@ -8,8 +8,8 @@
       <button title="Отдалить" aria-label="Отдалить" @click="zoom(.8)">
         <HudIcon name="minus" />
       </button>
-      <button title="Масштаб 100%" @click="zoom(1 / game.camera.zoom)">
-        {{ Math.round(game.camera.zoom * 100) }}%
+      <button title="Масштаб 100%" @click="zoom(1 / scale)">
+        {{ Math.round(scale * 100) }}%
       </button>
       <button title="Приблизить" aria-label="Приблизить" @click="zoom(1.25)">
         <HudIcon name="plus" />
@@ -19,17 +19,22 @@
 </template>
 
 <script setup>
+import { computed } from 'vue';
 import { useStore } from 'vuex';
 import HudIcon from './HudIcon.vue';
 import MiniMap from './MiniMap.vue';
 
 defineProps({ home: { type: Function, required: true } });
 const store = useStore();
-const game = store.state.game;
-const zoom = factor => store.dispatch('game/zoomCamera', {
-  point: { x: game.viewport.width / 2, y: game.viewport.height / 2 },
-  factor
-});
+const scale = computed(() => store.getters['game/getCamera'].zoom);
+
+const zoom = async factor => {
+  const { width, height } = store.getters['game/getViewport'];
+  await store.dispatch('game/zoomCamera', {
+    point: { x: width / 2, y: height / 2 },
+    factor
+  });
+};
 </script>
 
 <style scoped lang="scss">

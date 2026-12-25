@@ -6,7 +6,7 @@
       class="building"
       :disabled="finished || !item.affordable"
       :title="item.affordable ? item.name : 'Недостаточно ресурсов'"
-      @click="actions.startPlacement(item.key)"
+      @click="startPlacement(item.key)"
     >
       <svg :viewBox="item.viewBox" width="56" height="52" aria-hidden="true">
         <g transform="matrix(1 .5 -1 .5 0 0)">
@@ -36,14 +36,17 @@ import { useStore } from 'vuex';
 import { BUILDING_TYPES } from '@/game/entities';
 import { BUILDING_COSTS, RESOURCE_TYPES, canAfford } from '@/game/economy';
 import { buildingTop } from '@/game/building-models';
-import { PHASES } from '@/store/game';
 import MapBuilding from './MapBuilding.vue';
 import HudIcon from './HudIcon.vue';
 
-defineProps({ actions: { type: Object, required: true } });
+const props = defineProps({ actions: { type: Object, required: true } });
 const store = useStore();
-const group = computed(() => store.getters['game/getGroup'](store.state.game.buildGroupId));
-const finished = computed(() => store.state.game.phase === PHASES.FINISHED);
+const group = computed(() => store.getters['game/getActiveGroup']);
+const finished = computed(() => store.getters['game/isFinished']);
+
+const startPlacement = async type => {
+  await props.actions.startPlacement(type);
+};
 
 const items = computed(() => Object.entries(BUILDING_TYPES).map(([key, type]) => {
   const preview = {

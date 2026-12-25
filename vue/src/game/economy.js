@@ -1,16 +1,12 @@
-export const RESOURCE_TYPES = Object.freeze({
-  wood: 'Дерево',
-  stone: 'Камень',
-  ore: 'Руда',
-  gold: 'Золото'
-});
+import { EXCHANGE_RATE, RESOURCE_TYPES, STARTING_RESOURCES } from './economy-constants.js';
 
-export const STARTING_RESOURCES = Object.freeze({
-  wood: 100,
-  stone: 100,
-  ore: 100,
-  gold: 100
-});
+export {
+  BUILDING_COSTS,
+  MARKET_COMMISSION,
+  RESOURCE_TYPES,
+  STARTING_RESOURCES,
+  UNIT_COSTS
+} from './economy-constants.js';
 
 export const createResources = () => ({ ...STARTING_RESOURCES });
 
@@ -32,28 +28,6 @@ export const changeResources = (resources, delta) => {
   return next;
 };
 
-export const BUILDING_COSTS = {
-  market: { wood: 20, stone: 10, gold: 5 },
-  tower: { wood: 10, stone: 5 },
-  house: { wood: 15, stone: 5 },
-  barracks: { wood: 20, stone: 10 },
-  castle: { wood: 35, stone: 30, gold: 10 },
-  shipyard: { wood: 20, stone: 10 },
-  waterBase: { wood: 15, stone: 5 },
-  warehouse: { wood: 15, stone: 5 }
-};
-
-export const UNIT_COSTS = {
-  archer: { wood: 10, gold: 5 },
-  worker: { gold: 5 },
-  slow: { wood: 5, gold: 5 },
-  fast: { ore: 5, gold: 10 },
-  swimmer: { wood: 5, gold: 5 },
-  boat: { wood: 5 },
-  ship: { wood: 10, ore: 5 },
-  largeShip: { wood: 15, ore: 10 }
-};
-
 export const costDelta = (cost, count = 1) =>
   Object.fromEntries(Object.entries(cost).map(([type, price]) => [type, -price * count]));
 
@@ -68,9 +42,6 @@ export const formatCost = cost =>
   Object.entries(cost ?? {})
     .map(([type, price]) => `${RESOURCE_TYPES[type]} ${price}`)
     .join(', ');
-
-export const MARKET_COMMISSION = 20;
-const EXCHANGE_RATE = 1 - MARKET_COMMISSION / 100;
 
 export const exchangeReceived = amount =>
   Number.isSafeInteger(amount) && amount > 0 ? Math.floor(amount * EXCHANGE_RATE) : 0;

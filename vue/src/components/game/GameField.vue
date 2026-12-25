@@ -71,17 +71,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useStore } from 'vuex';
-import { clamp, screenToWorld } from '@/game/camera';
-import {
-  canAttack,
-  entityAtPoint,
-  isBuilding,
-  isResource,
-  isWorker,
-  typeOf,
-} from '@/game/entities';
+import { clamp } from '@/game/camera';
+import { isBuilding, isResource, typeOf } from '@/game/entities';
 import { colorOf } from '@/game/groups';
-import { canDeliverTo } from '@/game/gathering';
 import { isClick, toRect } from '@/game/selection';
 import { rectOf } from '@/game/visuals';
 import { buildingTop } from '@/game/building-models';
@@ -163,10 +155,10 @@ const toLocal = e => {
   };
 };
 
-const onLeftClick = e => {
+const onLeftClick = async e => {
   if (placement.value) {
     if (!e.ctrlKey && pointVisible(store.getters['game/getVisibility'], placement.value)) {
-      props.actions.placeBuilding({ keep: e.shiftKey });
+      await props.actions.placeBuilding({ keep: e.shiftKey });
     }
     return;
   }
@@ -177,72 +169,41 @@ const onLeftClick = e => {
   drag.value = { from: point, to: point, add: e.shiftKey };
 };
 
-const onMouseUp = () => {
+const onMouseUp = async () => {
   if (!drag.value) {
     return;
   }
   const { from, to, add } = drag.value;
   drag.value = null;
   if (!isClick(toRect(from, to))) {
-    props.actions.selectArea({
+    await props.actions.selectArea({
       from,
       to,
       add,
       visibleOnly: true
     });
   } else if (!add) {
-    props.actions.select(null);
+    await props.actions.select(null);
   }
 };
 
-const targetAt = (event, point) => {
-  const visible = store.getters['game/getVisibleEntities'];
+const onRightClick = async event => {
   const unitId = event.target.closest('[data-unit-id]')?.dataset.unitId;
-  if (unitId) {
-    return visible.find(entity => entity.id === Number(unitId));
-  }
-  const { camera, viewport } = store.state.game;
-  return entityAtPoint(visible, screenToWorld(camera, viewport, point));
+  await store.dispatch('game/rightClick', {
+    point: toLocal(event),
+    unitId: unitId ? Number(unitId) : null,
+    append: event.shiftKey
+  });
 };
 
-const actionFor = target => {
-  const selected = store.getters['game/getSelected'];
-  if (isResource(target) && selected.some(isWorker)) {
-    return props.actions.gather;
-  }
-  if (selected.some(unit => canDeliverTo(unit, target))) {
-    return props.actions.deliver;
-  }
-  if (selected.some(unit => canAttack(unit, target, store.state.game.relations))) {
-    return props.actions.attack;
-  }
-  return null;
-};
-
-const onRightClick = event => {
-  if (placement.value) {
-    props.actions.cancelPlacement();
-    return;
-  }
-  const point = toLocal(event);
-  const target = targetAt(event, point);
-  const action = target && actionFor(target);
-  const append = event.shiftKey;
-  if (action) {
-    action({ targetId: target.id, append });
-  } else {
-    props.actions.move({ point, append });
-  }
-};
-
-const onMouseMove = e => {
+const onMouseMove = async e => {
   const point = toLocal(e);
   Object.assign(mouse, point, { inside: true });
-  if (placement.value) {
-    store.dispatch('game/movePlacement', point);
-  }
   if (drag.value) {
     drag.value.to = point;
+  }
+  if (placement.value) {
+    await store.dispatch('game/movePlacement', point);
   }
 };
 
@@ -250,20 +211,20 @@ const onMouseLeave = () => {
   mouse.inside = false;
 };
 
-const onWheel = e => {
+const onWheel = async e => {
   if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-    store.dispatch('game/panCamera', { dx: e.deltaX, dy: e.deltaY });
+    await store.dispatch('game/panCamera', { dx: e.deltaX, dy: e.deltaY });
     return;
   }
   const pixels = e.deltaMode === 0 ? e.deltaY : e.deltaY * 16;
-  store.dispatch('game/zoomCamera', {
+  await store.dispatch('game/zoomCamera', {
     point: toLocal(e),
     factor: Math.exp(-clamp(pixels, -100, 100) * (e.ctrlKey ? 0.01 : 0.002))
   });
 };
 
-const moveCamera = dt => {
-  const { width, height } = store.state.game.viewport;
+const moveCamera = async dt => {
+  const { width, height } = store.getters['game/getViewport'];
   const at = edge => mouse.inside && edge;
   const dx = (isPressed('KeyD', 'ArrowRight')
     || at(mouse.x > width - EDGE)) - (isPressed('KeyA', 'ArrowLeft') || at(mouse.x < EDGE));
@@ -273,22 +234,22 @@ const moveCamera = dt => {
     return;
   }
   const len = Math.hypot(dx, dy);
-  store.dispatch('game/panCamera', {
+  await store.dispatch('game/panCamera', {
     dx: dx / len * PAN_SPEED * dt,
     dy: dy / len * PAN_SPEED * dt
   });
 };
-useGameLoop(dt => {
-  moveCamera(dt);
-  if (store.state.game.phase === PHASES.RUNNING) {
-    store.dispatch('game/tick', dt);
+useGameLoop(async dt => {
+  await moveCamera(dt);
+  if (store.getters['game/getPhase'] === PHASES.RUNNING) {
+    await store.dispatch('game/tick', dt);
   }
 });
 
-const resizeObserver = new ResizeObserver(([entry]) => store.dispatch('game/setViewport', {
-  width: entry.contentRect.width,
-  height: entry.contentRect.height
-}));
+const resizeObserver = new ResizeObserver(async ([entry]) => {
+  const { width, height } = entry.contentRect;
+  await store.dispatch('game/setViewport', { width, height });
+});
 
 onMounted(() => {
   resizeObserver.observe(svg.value);

@@ -109,8 +109,12 @@ const smoke = computed(() => {
 
 const fire = computed(() => built.value
   && health.value < 0.25 ? puffsAt(roofPoint.value, 0.35, 'map-building__fire') : []);
-const onSelect = () => props.actions.select(props.building.id);
-const onToggle = () => props.actions.toggleSelected(props.building.id);
+const onSelect = async () => {
+  await props.actions.select(props.building.id);
+};
+const onToggle = async () => {
+  await props.actions.toggleSelected(props.building.id);
+};
 </script>
 
 <style scoped lang="scss">

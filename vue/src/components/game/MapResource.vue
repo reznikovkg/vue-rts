@@ -2,8 +2,8 @@
   <g
     :transform="`translate(${resource.x} ${resource.y})`"
     class="map-resource"
-    @mousedown.left.exact.stop="actions.select(resource.id)"
-    @mousedown.left.shift.exact.stop="actions.toggleSelected(resource.id)"
+    @mousedown.left.exact.stop="onSelect"
+    @mousedown.left.shift.exact.stop="onToggle"
   >
     <circle
       r="0.5"
@@ -43,6 +43,13 @@ const letter = computed(() => ({
   ore: 'Р',
   gold: 'З'
 })[props.resource.type]);
+
+const onSelect = async () => {
+  await props.actions.select(props.resource.id);
+};
+const onToggle = async () => {
+  await props.actions.toggleSelected(props.resource.id);
+};
 </script>
 
 <style scoped>

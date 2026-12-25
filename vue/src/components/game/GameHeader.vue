@@ -3,11 +3,11 @@
     <label class="clan-select">
       <i :style="{ background: clan.color }"></i>
       <select
-        :value="game.buildGroupId"
+        :value="activeGroupId"
         aria-label="Активный клан"
         @change="changeClan"
       >
-        <option v-for="group in game.groups" :key="group.id" :value="group.id">
+        <option v-for="group in groups" :key="group.id" :value="group.id">
           {{ group.name }}
         </option>
       </select>
@@ -54,12 +54,13 @@ const PHASE_CONTROLS = {
 
 const emit = defineEmits(['toggle-pause', 'change-clan']);
 const store = useStore();
-const game = store.state.game;
-const clan = computed(() => store.getters['game/getGroup'](game.buildGroupId));
-const phase = computed(() => PHASE_CONTROLS[game.phase]);
-const finished = computed(() => game.phase === PHASES.FINISHED);
+const groups = computed(() => store.getters['game/getGroups']);
+const activeGroupId = computed(() => store.getters['game/getActiveGroupId']);
+const clan = computed(() => store.getters['game/getActiveGroup']);
+const phase = computed(() => PHASE_CONTROLS[store.getters['game/getPhase']]);
+const finished = computed(() => store.getters['game/isFinished']);
 const timeLabel = computed(() => {
-  const time = Math.floor(game.elapsedSeconds);
+  const time = Math.floor(store.getters['game/getElapsedSeconds']);
   const minutes = Math.floor(time / 60);
   const seconds = String(time % 60).padStart(2, '0');
   return `${minutes}:${seconds}`;

@@ -35,7 +35,6 @@ import {
   exchangeReceived,
   exchangeResources,
 } from '@/game/economy';
-import { PHASES } from '@/store/game';
 
 const props = defineProps({
   market: { type: Object, required: true }
@@ -46,16 +45,18 @@ const from = ref('wood');
 const to = ref('gold');
 const amount = ref(10);
 const resources = computed(() => store.getters['game/getResources'](props.market.groupId));
-const finished = computed(() => store.state.game.phase === PHASES.FINISHED);
+const finished = computed(() => store.getters['game/isFinished']);
 const received = computed(() => exchangeReceived(amount.value));
 const allowed = computed(() => !finished.value
   && !!exchangeResources(resources.value, from.value, to.value, amount.value));
-const exchange = () => store.dispatch('game/exchangeResources', {
-  id: props.market.id,
-  from: from.value,
-  to: to.value,
-  amount: amount.value
-});
+const exchange = async () => {
+  await store.dispatch('game/exchangeResources', {
+    id: props.market.id,
+    from: from.value,
+    to: to.value,
+    amount: amount.value
+  });
+};
 </script>
 
 <style scoped lang="scss">

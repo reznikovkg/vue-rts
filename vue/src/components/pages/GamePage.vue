@@ -17,13 +17,13 @@
         </button>
       </nav>
       <CameraPanel class="camera" :home="home" />
-      <div v-if="game.placement" class="placement">
-        <strong>{{ BUILDING_TYPES[game.placement.type].name }}</strong>
+      <div v-if="placement" class="placement">
+        <strong>{{ BUILDING_TYPES[placement.type].name }}</strong>
         <span>ЛКМ поставить · Shift повторить</span>
-        <button @click="actions.cancelPlacement">Отмена</button>
+        <button @click="cancelPlacement">Отмена</button>
       </div>
       <SelectionPanel v-else class="selection" :actions="actions" />
-      <div v-if="!game.selectedIds.length && !game.placement && !panel" class="hints">
+      <div v-if="!hasSelection && !placement && !panel" class="hints">
         <span><kbd>ЛКМ</kbd> Выбрать</span>
         <span><kbd>ПКМ</kbd> Приказ</span>
         <span><kbd>WASD</kbd> Камера</span>
@@ -42,9 +42,9 @@
         <SaveLoadPanel v-else-if="panel === 'save'" @loaded="panel = ''" />
         <div v-else class="settings">
           <VictorySettings
-            :value="game.victory"
-            :disabled="game.phase !== PHASES.READY"
-            @change="store.commit('game/SET_VICTORY', $event)"
+            :value="victory"
+            :disabled="!ready"
+            @change="setVictory"
           />
           <span>Размер карты {{ size }} × {{ size }}</span>
           <button @click="restart">Начать заново</button>
@@ -57,7 +57,7 @@
         <section>
           <h2>{{ winners ? 'Победа' : 'Ничья' }}</h2>
           <p v-if="winners">{{ winners }}</p>
-          <StatisticsPanel :groups="game.groups" :statistics="game.statistics" />
+          <StatisticsPanel :groups="groups" :statistics="statistics" />
           <button class="primary" @click="restart">Играть заново</button>
           <RouterLink :to="{ name: $routes.INDEX }">Главное меню</RouterLink>
         </section>
@@ -79,85 +79,104 @@ import SaveLoadPanel from '@/components/game/SaveLoadPanel.vue';
 import SelectionPanel from '@/components/game/SelectionPanel.vue';
 import StatisticsPanel from '@/components/game/StatisticsPanel.vue';
 import VictorySettings from '@/components/game/VictorySettings.vue';
-import { focusOnGroup } from '@/game/camera';
 import { BUILDING_TYPES } from '@/game/entities';
 import { useGameEvents } from '@/composables/useGameEvents';
 import { PHASES } from '@/store/game';
 
 const tools = { build: 'Постройки', clans: 'Кланы', save: 'Сохранения', rules: 'Партия' };
 const store = useStore();
-const game = store.state.game;
-const actions = useGameEvents();
+const actions = useGameEvents(store);
 const panel = ref('');
-const size = computed(() => game.map.bounds.maxX - game.map.bounds.minX);
-const finished = computed(() => game.phase === PHASES.FINISHED);
-const winners = computed(() => game.winnerGroupIds.map(id =>
-  store.getters['game/getGroup'](id)?.name).filter(Boolean).join(', '));
-const home = () => store.commit('game/SET_CAMERA', focusOnGroup(game.entities, game.buildGroupId));
-const changeClan = groupId => {
-  actions.cancelPlacement();
-  store.dispatch('game/setBuildGroup', groupId);
+const size = computed(() => store.getters['game/getMapSize']);
+const placement = computed(() => store.getters['game/getPlacement']);
+const hasSelection = computed(() => store.getters['game/hasSelection']);
+const ready = computed(() => store.getters['game/getPhase'] === PHASES.READY);
+const finished = computed(() => store.getters['game/isFinished']);
+const victory = computed(() => store.getters['game/getVictory']);
+const groups = computed(() => store.getters['game/getGroups']);
+const statistics = computed(() => store.getters['game/getStatistics']);
+const winners = computed(() => store.getters['game/getWinners'].map(group => group.name).join(', '));
+
+const home = async () => {
+  await store.dispatch('game/focusBase');
 };
 
-const restart = () => {
+const setVictory = async settings => {
+  await store.dispatch('game/setVictory', settings);
+};
+
+const cancelPlacement = async () => {
+  await actions.cancelPlacement();
+};
+
+const changeClan = async groupId => {
+  await cancelPlacement();
+  await store.dispatch('game/setBuildGroup', groupId);
+};
+
+const restart = async () => {
   if (finished.value || window.confirm('Начать эту партию заново?')) {
     panel.value = '';
-    store.dispatch('game/newGame');
+    await store.dispatch('game/newGame');
   }
 };
 
-const togglePause = () => store.dispatch('game/togglePause');
-const togglePanel = key => {
-  actions.cancelPlacement();
+const togglePause = async () => {
+  await store.dispatch('game/togglePause');
+};
+
+const togglePanel = async key => {
+  await cancelPlacement();
   panel.value = panel.value === key ? '' : key;
   if (panel.value === 'save') {
-    store.dispatch('game/pause');
+    await store.dispatch('game/pause');
   }
 };
-watch(() => game.placement?.type, type => {
+watch(() => placement.value?.type, type => {
   if (type) {
     panel.value = '';
   }
 });
 
-const cancelCurrentAction = () => {
-  if (game.placement) {
-    actions.cancelPlacement();
+const cancelCurrentAction = async () => {
+  if (placement.value) {
+    await cancelPlacement();
   } else if (panel.value) {
     panel.value = '';
   } else {
-    actions.select(null);
+    await actions.select(null);
   }
 };
 
-const onKeydown = event => {
+const onKeydown = async event => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || finished.value) {
     return;
   }
   if (event.code === 'Escape') {
-    cancelCurrentAction();
+    await cancelCurrentAction();
     return;
   }
   if (event.target.closest?.('select, input, textarea, [contenteditable]')) {
     return;
   }
   if (event.code === 'KeyF') {
-    home();
+    await home();
   } else if (event.code === 'KeyB') {
-    togglePanel('build');
+    await togglePanel('build');
   } else if (event.code === 'Space' && !event.target.closest?.('button, a')) {
     event.preventDefault();
-    togglePause();
+    await togglePause();
   }
 };
-onMounted(() => {
-  store.commit('enterGame');
+onMounted(async () => {
   window.addEventListener('keydown', onKeydown);
+  await store.dispatch('enterGame');
 });
-onBeforeUnmount(() => {
+
+onBeforeUnmount(async () => {
   window.removeEventListener('keydown', onKeydown);
-  store.dispatch('game/pause');
-  actions.cancelPlacement();
+  await store.dispatch('game/pause');
+  await cancelPlacement();
 });
 </script>
 

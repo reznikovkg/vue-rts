@@ -1,7 +1,6 @@
-import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router';
+import { createRouter, createWebHistory } from 'vue-router';
 
 export const ROUTES = {
-  EXAMPLE: 'EXAMPLE',
   INDEX: 'INDEX',
   GAME: 'GAME',
   EDITOR: 'EDITOR'
@@ -22,18 +21,11 @@ const routes = [
     name: ROUTES.EDITOR,
     path: '/editor',
     component: () => import('@/components/pages/MapEditorPage.vue')
-  },
-  {
-    name: ROUTES.EXAMPLE,
-    path: '/example',
-    component: () => import('@/components/pages/ExamplePage.vue')
   }
 ];
 
-const offline = location.protocol === 'file:';
-
 export const router = createRouter({
-  history: offline ? createWebHashHistory() : createWebHistory('/'),
+  history: createWebHistory(),
   routes
 });
 

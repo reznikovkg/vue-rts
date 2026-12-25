@@ -1,4 +1,5 @@
-import { panCamera, worldToScreen, zoomCamera } from '../../game/camera.js';
+import { focusOnGroup, panCamera, worldToScreen, zoomCamera } from '../../game/camera.js';
+import { listSaves, loadGame, removeGame, saveGame } from '../../game/game-saves.js';
 import { isUnit } from '../../game/entities.js';
 import { createGroup, nextGroupNumber } from '../../game/groups.js';
 import { validMapSize } from '../../game/map.js';
@@ -11,6 +12,10 @@ import { observed } from './helpers.js';
 import { orderActions } from './order-actions.js';
 
 const cameraActions = {
+  focusBase: ({ commit, state }) => {
+    commit(MUTATIONS.SET_CAMERA, focusOnGroup(state.entities, state.buildGroupId));
+  },
+
   setViewport: ({ commit }, viewport) => commit(MUTATIONS.SET_VIEWPORT, viewport),
 
   panCamera: ({ commit, state }, delta) => {
@@ -86,7 +91,19 @@ const addGroup = ({ commit, state }) => {
   commit(MUTATIONS.SET_BUILD_GROUP, group.id);
 };
 
+const saveActions = {
+  listSaves: () => listSaves(globalThis.localStorage),
+  saveGame: ({ state }, slot) => saveGame(globalThis.localStorage, slot, state),
+  removeGame: (_, slot) => removeGame(globalThis.localStorage, slot),
+
+  loadGame: ({ commit }, slot) => {
+    const snapshot = loadGame(globalThis.localStorage, slot);
+    commit(MUTATIONS.RESTORE_GAME, snapshot);
+  }
+};
+
 export const actions = {
+  ...saveActions,
   ...cameraActions,
   ...selectionActions,
   ...constructionActions,
@@ -111,6 +128,8 @@ export const actions = {
       commit(MUTATIONS.REMOVE_ENTITY, id);
     }
   },
+
+  setVictory: ({ commit }, settings) => commit(MUTATIONS.SET_VICTORY, settings),
 
   loadScenario: ({ commit }, draft) => commit(MUTATIONS.LOAD_SCENARIO, draft),
 

@@ -75,6 +75,9 @@ const collect = (map, entities, unit, source, event, dt) => {
 
 export const isWorkOrder = event => event?.type === ORDER_TYPES.GATHER
   || event?.type === ORDER_TYPES.DELIVER;
+
+export const canGather = (unit, target) => isWorker(unit) && isResource(target) && target.remaining > 0;
+
 export const canDeliverTo = (unit, building) => isWorker(unit) && isWarehouse(building)
   && isBuilt(building) && building.hp > 0 && unit.groupId === building.groupId;
 
