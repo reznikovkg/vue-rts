@@ -30,13 +30,15 @@
             id="size"
             v-model.number="mapSize"
             type="number"
-            min="16"
-            max="160"
+            :min="MIN_MAP_SIZE"
+            :max="MAX_MAP_SIZE"
             required
             aria-label="Размер карты"
           />
         </div>
-        <small v-if="!validMapSize(mapSize)" role="alert">Введите целое число от 16 до 160.</small>
+        <small v-if="!validMapSize(mapSize)" role="alert">
+          Введите целое число от {{ MIN_MAP_SIZE }} до {{ MAX_MAP_SIZE }}.
+        </small>
         <VictorySettings :value="victory" @change="victory = $event" />
         <button type="submit" class="choice primary" :disabled="!validMapSize(mapSize)">
           <HudIcon name="editor" />Создать карту<HudIcon name="arrow" />
@@ -78,8 +80,7 @@ import SaveLoadPanel from '@/components/game/SaveLoadPanel.vue';
 import UnitIcon from '@/components/game/UnitIcon.vue';
 import { BUILDING_TYPES, UNIT_TYPES, recruitableTypes } from '@/game/entities';
 import { DEFAULT_VICTORY } from '@/game/result';
-import { validMapSize } from '@/game/map';
-import { PHASES } from '@/store/game';
+import { MAX_MAP_SIZE, MIN_MAP_SIZE, validMapSize } from '@/game/map';
 
 const titles = {
   setup: 'Новая игра',
@@ -103,11 +104,10 @@ const controls = {
 const store = useStore();
 const router = useRouter();
 const page = ref('');
-const initialBounds = store.state.game.map.bounds;
-const initialSize = initialBounds.maxX - initialBounds.minX;
+const initialSize = store.getters['game/getMapSize'];
 const mapSize = ref(initialSize);
 const victory = ref({ ...DEFAULT_VICTORY });
-const resume = computed(() => store.state.hasGame && store.state.game.phase !== PHASES.FINISHED);
+const resume = computed(() => store.getters.hasGame && !store.getters['game/isFinished']);
 const openGame = () => router.push({ name: 'GAME' });
 const create = async () => {
   if (!validMapSize(mapSize.value)) {
@@ -117,11 +117,11 @@ const create = async () => {
     return;
   }
 
-  if (store.state.hasGame || mapSize.value !== initialSize) {
+  if (store.getters.hasGame || mapSize.value !== initialSize) {
     await store.dispatch('game/resizeMap', mapSize.value);
   }
-  store.commit('game/SET_VICTORY', victory.value);
-  openGame();
+  await store.dispatch('game/setVictory', victory.value);
+  await openGame();
 };
 
 const onKey = event => {
@@ -132,8 +132,8 @@ const onKey = event => {
 onMounted(() => window.addEventListener('keydown', onKey));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
-const groups = computed(() => store.state.game.groups);
-const clanId = ref(store.state.game.buildGroupId);
+const groups = computed(() => store.getters['game/getGroups']);
+const clanId = ref(store.getters['game/getActiveGroupId']);
 const clan = computed(() => groups.value.find(group => group.id === clanId.value) ?? groups.value[0]);
 const origins = {};
 for (const building of Object.values(BUILDING_TYPES)) {

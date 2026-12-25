@@ -13,7 +13,6 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import { useStore } from 'vuex';
-import { listSaves, saveGame, loadGame, removeGame } from '@/game/game-saves';
 
 defineProps({ loadOnly: Boolean });
 const emit = defineEmits(['loaded']);
@@ -21,43 +20,47 @@ const store = useStore();
 const slots = ref([]);
 const message = ref('');
 
-const refresh = () => {
+const refresh = async () => {
   try {
-    slots.value = listSaves(window.localStorage);
+    slots.value = await store.dispatch('game/listSaves');
   } catch (error) {
     message.value = error.message;
   }
 };
 
-const run = fn => {
-  try {
-    fn();
-    message.value = 'Готово';
-    refresh();
-  } catch (error) {
-    message.value = error.message;
-  }
-};
 onMounted(refresh);
 
-const save = row => {
+const run = async (action, slot) => {
+  try {
+    await store.dispatch(action, slot);
+    message.value = 'Готово';
+    await refresh();
+    return true;
+  } catch (error) {
+    message.value = error.message;
+    return false;
+  }
+};
+
+const save = async row => {
   if (!row.occupied || window.confirm('Перезаписать слот?')) {
-    run(() => saveGame(window.localStorage, row.slot, store.state.game));
+    await run('game/saveGame', row.slot);
   }
 };
 
-const load = row => {
-  if (!store.state.hasGame || window.confirm('Загрузить сохраненную игру? Текущая партия будет заменена.')) {
-    run(() => {
-      store.commit('game/RESTORE_GAME', loadGame(window.localStorage, row.slot));
-      emit('loaded');
-    });
+const load = async row => {
+  const warning = 'Загрузить сохраненную игру? Текущая партия будет заменена.';
+  if (store.getters.hasGame && !window.confirm(warning)) {
+    return;
+  }
+  if (await run('game/loadGame', row.slot)) {
+    emit('loaded');
   }
 };
 
-const erase = row => {
+const erase = async row => {
   if (window.confirm('Удалить сохранение?')) {
-    run(() => removeGame(window.localStorage, row.slot));
+    await run('game/removeGame', row.slot);
   }
 };
 </script>

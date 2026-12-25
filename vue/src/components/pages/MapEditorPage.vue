@@ -6,7 +6,9 @@
     </header>
     <aside>
       <div class="editor-tools">
-        <label>Сторона карты <input v-model.number="size" type="number" min="16" max="160" /></label>
+        <label>Сторона карты
+          <input v-model.number="size" type="number" :min="MIN_MAP_SIZE" :max="MAX_MAP_SIZE" />
+        </label>
         <button :disabled="!validMapSize(size)" @click="reset">Создать чистую карту</button>
         <label>Инструмент <select v-model="tool">
             <option value="terrain">Местность</option>
@@ -171,7 +173,7 @@ import {
 } from '@/game/scenario-library';
 import { useStore } from 'vuex';
 import { BUILDING_TYPES, UNIT_TYPES, RESOURCE_NODES } from '@/game/entities';
-import { validMapSize } from '@/game/map';
+import { MAX_MAP_SIZE, MIN_MAP_SIZE, validMapSize } from '@/game/map';
 import { RESOURCE_TYPES } from '@/game/economy';
 import {
   newDraft,
@@ -185,8 +187,11 @@ import {
 } from '@/game/editor';
 
 const store = useStore();
-const draft = computed(() => store.state.editor.draft);
-const update = next => store.commit('editor/SET_DRAFT', next);
+const draft = computed(() => store.getters['editor/getDraft']);
+const update = async next => {
+  await store.dispatch('editor/setDraft', next);
+};
+
 const size = ref(draft.value.size);
 const tool = ref('terrain');
 const resourceType = ref('wood');
@@ -201,16 +206,20 @@ const scenarioName = ref('');
 const selectedScenario = ref('');
 const saved = ref([]);
 
-const runAction = action => {
+const runAction = async action => {
   try {
-    action();
+    await action();
     message.value = 'Готово';
   } catch (error) {
     message.value = error.message;
   }
 };
 
-const changeDraft = transform => runAction(() => update(transform()));
+const changeDraft = async transform => {
+  await runAction(async () => {
+    await update(transform());
+  });
+};
 
 onMounted(() => runAction(() => {
   saved.value = readScenarios(window.localStorage);
@@ -220,34 +229,34 @@ const save = () => runAction(() => {
   selectedScenario.value = scenarioName.value.trim();
 });
 
-const load = () => runAction(() => {
+const load = () => runAction(async () => {
   const row = saved.value.find(r => r.name === selectedScenario.value);
   const next = validateScenario(row.scenario);
-  update(next);
+  await update(next);
   size.value = next.size;
   groupId.value = next.groups[0].id;
   scenarioName.value = row.name;
 });
 
-const removeSaved = () => {
+const removeSaved = async () => {
   if (window.confirm('Удалить сценарий?')) {
-    runAction(() => {
+    await runAction(() => {
       saved.value = deleteScenario(window.localStorage, selectedScenario.value);
       selectedScenario.value = '';
     });
   }
 };
 
-const play = () => {
-  if (store.state.hasGame && !window.confirm('Заменить текущую партию сценарием из редактора?')) {
+const play = async () => {
+  if (store.getters.hasGame && !window.confirm('Заменить текущую партию сценарием из редактора?')) {
     return;
   }
-  runAction(() => {
+  await runAction(async () => {
     if (!draft.value.objects.some(object => object.kind !== 'resource')) {
       throw new Error('Добавьте персонажей или здания');
     }
-    store.commit('game/LOAD_SCENARIO', draft.value);
-    router.push({ name: 'GAME' });
+    await store.dispatch('game/loadScenario', draft.value);
+    await router.push({ name: 'GAME' });
   });
 };
 
@@ -257,17 +266,21 @@ const setNation = (group, name, resources) =>
   changeDraft(() => updateNation(draft.value, group.id, name, resources));
 const createNation = () => changeDraft(() => addNation(draft.value));
 const renameNation = (group, event) => setNation(group, event.target.value, group.resources);
-const changeNationResource = (group, key, event) => {
+const changeNationResource = async (group, key, event) => {
   const resources = { ...group.resources, [key]: Number(event.target.value) };
-  setNation(group, group.name, resources);
+  await setNation(group, group.name, resources);
 };
 
-const setVictory = victory => update({ ...draft.value, victory });
-const setAutoAttack = event => update({ ...draft.value, autoAttack: event.target.checked });
+const setVictory = async victory => {
+  await update({ ...draft.value, victory });
+};
+const setAutoAttack = async event => {
+  await update({ ...draft.value, autoAttack: event.target.checked });
+};
 
-const dropNation = id => {
+const dropNation = async id => {
   if (window.confirm('Удалить нацию и все ее объекты?')) {
-    changeDraft(() => removeNation(draft.value, id));
+    await changeDraft(() => removeNation(draft.value, id));
     groupId.value = draft.value.groups[0].id;
   }
 };
@@ -289,20 +302,20 @@ const selectedObjectType = computed(() => {
   return buildingType.value;
 });
 
-const reset = () => {
+const reset = async () => {
   if (window.confirm('Очистить редактор?')) {
-    changeDraft(() => newDraft(size.value));
+    await changeDraft(() => newDraft(size.value));
     groupId.value = draft.value.groups[0].id;
   }
 };
 
 const erase = index => changeDraft(() => removeObject(draft.value, index));
 
-const applyTool = cell => {
+const applyTool = async cell => {
   if (tool.value === 'terrain') {
-    changeDraft(() => paintTerrain(draft.value, cell, terrain.value));
+    await changeDraft(() => paintTerrain(draft.value, cell, terrain.value));
   } else if (tool.value !== 'erase') {
-    changeDraft(() => addObject(
+    await changeDraft(() => addObject(
       draft.value,
       tool.value,
       selectedObjectType.value,

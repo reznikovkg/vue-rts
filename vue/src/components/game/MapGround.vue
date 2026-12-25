@@ -187,11 +187,11 @@ const scenery = computed(() => [
 
 const store = useStore();
 const snap = value => Math.round(value / 4) * 4;
-const cameraX = computed(() => snap(store.state.game.camera.x));
-const cameraY = computed(() => snap(store.state.game.camera.y));
-const zoom = computed(() => store.state.game.camera.zoom);
+const cameraX = computed(() => snap(store.getters['game/getCamera'].x));
+const cameraY = computed(() => snap(store.getters['game/getCamera'].y));
+const zoom = computed(() => store.getters['game/getCamera'].zoom);
 const onScreen = computed(() => {
-  const { viewport } = store.state.game;
+  const viewport = store.getters['game/getViewport'];
   if (!viewport.width || !viewport.height) {
     return [];
   }
