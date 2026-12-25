@@ -1,0 +1,33 @@
+@use './styles/tokens' as tokens;
+@use './base';
+
+html,
+body,
+#project {
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+}
+
+body {
+  display: block;
+}
+
+#project {
+  min-height: 100vh;
+  font-weight: normal;
+}
+
+a,
+.green {
+  text-decoration: none;
+  color: hsla(160, 100%, 37%, 1);
+  transition: 0.4s;
+  padding: 3px;
+}
+
+@media (hover: hover) {
+  a:hover {
+    background-color: hsla(160, 100%, 37%, 0.2);
+  }
+}

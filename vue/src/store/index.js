@@ -1,4 +1,6 @@
 import { createStore } from 'vuex'
+import game from './game'
+import events from './events'
 import list from './list'
 
 const MUTATIONS = {
@@ -7,7 +9,7 @@ const MUTATIONS = {
 }
 
 export default createStore({
-  state () {
+  state: () => {
     return {
       count: 0
     }
@@ -37,6 +39,8 @@ export default createStore({
     },
   },
   modules: {
-    list
+    game,
+    events,
+    list,
   }
 })
