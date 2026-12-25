@@ -14,7 +14,7 @@
         v-for="building in reports"
         :key="building.id"
         class="report"
-        @click="store.dispatch('game/centerCamera', building)"
+        @click="centerCamera(building)"
       >{{ typeOf(building).name }} · {{ Math.floor(building.x) }}, {{ Math.floor(building.y) }}</button>
     </template>
   </div>
@@ -23,22 +23,21 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { useStore } from 'vuex';
-import { PHASES } from '@/store/game';
 import { isUnit, isBuilding, typeOf } from '@/game/entities';
 import DiplomacyPanel from './DiplomacyPanel.vue';
 
 const store = useStore();
-const game = store.state.game;
+const groups = computed(() => store.getters['game/getGroups']);
 const message = ref('');
-const finished = computed(() => game.phase === PHASES.FINISHED);
+const finished = computed(() => store.getters['game/isFinished']);
 const reports = computed(() => store.getters['game/getRememberedBuildings']);
 const rows = computed(() => {
-  const visible = finished.value ? game.entities : store.getters['game/getVisibleEntities'];
-  return game.groups.map(group => {
+  const visible = finished.value ? store.getters['game/getEntities'] : store.getters['game/getVisibleEntities'];
+  return groups.value.map(group => {
     const members = visible.filter(entity => entity.groupId === group.id);
     const units = members.filter(isUnit).length;
     const buildings = members.filter(isBuilding).length;
-    const limited = group.id !== game.buildGroupId && !finished.value;
+    const limited = group.id !== store.getters['game/getActiveGroupId'] && !finished.value;
     return {
       ...group,
       count: `${limited ? 'Видно ' : ''}${units} бойц. · ${buildings} зд.`
@@ -46,10 +45,14 @@ const rows = computed(() => {
   });
 });
 
+const centerCamera = async building => {
+  await store.dispatch('game/centerCamera', building);
+};
+
 const addGroup = async () => {
-  const count = game.groups.length;
+  const count = groups.value.length;
   await store.dispatch('game/addGroup');
-  message.value = game.groups.length === count ? 'Нет места для новой базы.' : '';
+  message.value = groups.value.length === count ? 'Нет места для новой базы.' : '';
 };
 </script>
 

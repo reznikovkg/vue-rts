@@ -27,7 +27,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useStore } from 'vuex';
-import { screenToWorld } from '@/game/camera';
 import { isUnit, typeOf } from '@/game/entities';
 import { colorOf } from '@/game/groups';
 import { PHASES } from '@/store/game';
@@ -39,13 +38,16 @@ const store = useStore();
 const markers = ref([]);
 const deaths = ref([]);
 let nextId = 1;
-const entities = computed(() => store.state.game.entities);
+const entities = computed(() => store.getters['game/getEntities']);
 const visibleEntities = computed(() => store.getters['game/getVisibleEntities']);
 const effectVisible = effect => pointVisible(store.getters['game/getVisibility'], {
   x: effect.circle.cx,
   y: effect.circle.cy
 });
-watch(() => [store.state.game.buildGroupId, store.state.game.map], () => {
+watch([
+  () => store.getters['game/getActiveGroupId'],
+  () => store.getters['game/getMap']
+], () => {
   markers.value = [];
   deaths.value = [];
 });
@@ -77,8 +79,7 @@ const onMove = ({ point }) => {
   if (!hasUnits) {
     return;
   }
-  const { camera, viewport } = store.state.game;
-  addMarker(screenToWorld(camera, viewport, point), 'map-effects__marker--move');
+  addMarker(store.getters['game/toWorld'](point), 'map-effects__marker--move');
 };
 
 const onAttack = ({ targetId }) => {
@@ -89,7 +90,7 @@ const onAttack = ({ targetId }) => {
 };
 
 watch(entities, (now, before) => {
-  if (store.state.game.phase !== PHASES.RUNNING) {
+  if (store.getters['game/getPhase'] !== PHASES.RUNNING) {
     return;
   }
   const aliveIds = new Set(now.map(entity => entity.id));

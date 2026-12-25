@@ -5,6 +5,8 @@ export const DIRECTIONS = [
 
 const ANGLE_STEP = 2 * Math.PI / DIRECTIONS.length;
 
+export const directionAngle = direction => Math.max(0, DIRECTIONS.indexOf(direction)) * ANGLE_STEP;
+
 export const directionOf = (dx, dy, fallback = 'south') => {
   if (Math.hypot(dx, dy) < 1e-9) {
     return fallback;

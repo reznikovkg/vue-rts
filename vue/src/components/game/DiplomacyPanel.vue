@@ -11,7 +11,7 @@
         >{{ group.actionLabel }}</button>
       </div>
     </div>
-    <small>{{ store.state.game.diplomacyMessage }}</small>
+    <small>{{ message }}</small>
     <div>Открыто клеток: {{ exploredCount }} · Сейчас видно: {{ visibleCount }}</div>
   </section>
 </template>
@@ -20,19 +20,20 @@
 import { computed } from 'vue';
 import { useStore } from 'vuex';
 import { relationOf, RELATIONS } from '@/game/relations';
-import { PHASES } from '@/store/game';
 
 const store = useStore();
-const groups = computed(() => store.state.game.groups);
-const current = computed(() => store.state.game.buildGroupId);
+const groups = computed(() => store.getters['game/getGroups']);
+const message = computed(() => store.getters['game/getDiplomacyMessage']);
+const relations = computed(() => store.getters['game/getRelations']);
+const current = computed(() => store.getters['game/getActiveGroupId']);
 const visibility = computed(() => store.getters['game/getVisibility']);
 const exploredCount = computed(() => Object.keys(visibility.value?.explored ?? {}).length);
 const visibleCount = computed(() => Object.keys(visibility.value?.visible ?? {}).length);
-const finished = computed(() => store.state.game.phase === PHASES.FINISHED);
+const finished = computed(() => store.getters['game/isFinished']);
 const relationRows = computed(() => groups.value
   .filter(group => group.id !== current.value)
   .map(group => {
-    const allied = relationOf(store.state.game.relations, current.value, group.id) === RELATIONS.ALLY;
+    const allied = relationOf(relations.value, current.value, group.id) === RELATIONS.ALLY;
     return {
       id: group.id,
       name: group.name,
@@ -42,10 +43,9 @@ const relationRows = computed(() => groups.value
     };
   })
 );
-const change = (recipient, relation) => store.dispatch('game/changeRelation', {
-  recipient,
-  relation
-});
+const change = async (recipient, relation) => {
+  await store.dispatch('game/changeRelation', { recipient, relation });
+};
 </script>
 
 <style scoped lang="scss">

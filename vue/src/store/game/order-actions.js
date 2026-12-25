@@ -1,13 +1,14 @@
 import { screenToWorld } from '../../game/camera.js';
-import { canAttack, isResource, isUnit, isWorker, typeOf } from '../../game/entities.js';
+import { canAttack, isUnit, typeOf } from '../../game/entities.js';
 import { ORDER_TYPES } from '../../game/events.js';
-import { canDeliverTo } from '../../game/gathering.js';
+import { canDeliverTo, canGather } from '../../game/gathering.js';
 import { containsPoint } from '../../game/map.js';
 import { planAttacks } from '../../game/scenarios.js';
 import { assignSlots, formationSlots } from '../../game/selection.js';
 import { canObserve } from '../../game/visibility.js';
 import { MUTATIONS, PHASES } from './constants.js';
 import { observed } from './helpers.js';
+import { rightClick } from './right-click.js';
 
 const groupByTerrain = units => {
   const groups = new Map();
@@ -68,8 +69,6 @@ const moveSelected = (context, { point, append = false }) => {
   }
 };
 
-const canGather = (unit, target) => isWorker(unit) && isResource(target) && target.remaining > 0;
-
 const targetOrder = (type, canPerform) => ({ state, getters, commit }, { targetId, append = false }) => {
   if (state.phase === PHASES.FINISHED) {
     return;
@@ -111,6 +110,7 @@ const attackGroup = ({ commit, state, getters }, payload) => {
 };
 
 export const orderActions = {
+  rightClick,
   moveSelected,
   attackGroup,
   attackSelected: targetOrder(ORDER_TYPES.ATTACK, canAttack),

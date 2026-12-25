@@ -30,7 +30,6 @@
 import { computed, ref } from 'vue';
 import MapFog from './MapFog.vue';
 import { useStore } from 'vuex';
-import { screenToWorld } from '@/game/camera';
 import { isResource, typeOf } from '@/game/entities';
 import { colorOf } from '@/game/groups';
 import { TERRAIN_TYPES, terrainPath } from '@/game/map';
@@ -70,26 +69,26 @@ const mapDot = entity => {
 const dots = computed(() => store.getters['game/getVisibleEntities'].map(mapDot));
 
 const frame = computed(() => {
-  const { camera, viewport } = store.state.game;
+  const viewport = store.getters['game/getViewport'];
   const corners = [
     { x: 0, y: 0 },
     { x: viewport.width, y: 0 },
     { x: viewport.width, y: viewport.height },
     { x: 0, y: viewport.height }
   ];
-  return toPoints(corners.map(corner => screenToWorld(camera, viewport, corner)));
+  return toPoints(corners.map(store.getters['game/toWorld']));
 });
 
 const toWorld = e => new DOMPoint(e.clientX,
   e.clientY).matrixTransform(world.value.getScreenCTM().inverse());
 
-const onPointer = e => {
-  store.dispatch('game/centerCamera', toWorld(e));
+const onPointer = async e => {
+  await store.dispatch('game/centerCamera', toWorld(e));
 };
 
-const onDrag = e => {
+const onDrag = async e => {
   if (e.buttons === 1) {
-    onPointer(e);
+    await onPointer(e);
   }
 };
 </script>
