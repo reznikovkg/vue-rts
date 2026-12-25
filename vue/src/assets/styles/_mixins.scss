@@ -1,0 +1,61 @@
+@use './tokens' as tokens;
+
+@mixin absolute-fill {
+  position: absolute;
+  inset: 0;
+}
+
+@mixin center-x {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+@mixin center-xy {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+@mixin panel($background: rgba(24, 35, 29, 0.85), $radius: 10px) {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: $radius;
+  background: $background;
+}
+
+@mixin glass-panel($radius: 12px) {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: $radius;
+  background: linear-gradient(145deg, rgba(24, 35, 29, 0.94), rgba(8, 15, 11, 0.92));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(8px);
+}
+
+@mixin control {
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: tokens.$color-light;
+  font: inherit;
+}
+
+@mixin interactive {
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+
+  &:hover:not(:disabled) {
+    border-color: rgba(143, 255, 161, 0.75);
+    background: rgba(143, 255, 161, 0.14);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+@mixin truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
